@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin"><meta name="theme-color" content="#081522">
+<title>降水地图 · WK3</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#081522;color:#f1f8ff;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}main{max-width:790px;margin:auto;padding:calc(15px + env(safe-area-inset-top)) 15px calc(32px + env(safe-area-inset-bottom))}button,select,input{font:inherit;color:inherit;accent-color:#54e1c3}button,select{cursor:pointer;background:#1d3348;border:none;border-radius:12px;padding:10px 13px}button:active{opacity:.75}button:disabled{opacity:.45;cursor:default}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:1px}h2{font-size:16px}small,.sub,footer{font-size:12px;color:#abbed1}a{color:#76dcca;text-decoration:none}.row{display:flex;align-items:center;justify-content:space-between;gap:9px}.brand{font-size:11px;color:#63e0c7;letter-spacing:2.6px;font-weight:700}#location{max-width:60%;min-width:120px;font-size:14px;text-overflow:ellipsis}.tabs{display:flex;background:#102438;border-radius:14px;padding:4px;margin:14px 0 10px}.tabs button{flex:1;padding:8px 5px;background:none;color:#aabccd;font-size:14px}.tabs button[aria-pressed=true]{color:white;background:#2a465d;font-weight:600}.box{background:#102538;border:1px solid #223b50;border-radius:18px;overflow:hidden}.map{position:relative;isolation:isolate;height:clamp(295px,42svh,422px);background:#142b3f;overflow:hidden}#base,#weather,#coat,#grid{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#base img,#weather img,#coat img{position:absolute}#base{background:radial-gradient(ellipse at 50% 40%,#163245,#101f32)}#weather{opacity:.88}#coat{opacity:.65}#pin{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#53dddf;border:3px solid white;box-shadow:0 0 0 6px #3ccad346,0 1px 5px #082231;width:17px;height:17px;border-radius:50%}#badge,#time,#legend{position:absolute;background:#081624e8;padding:6px 11px;border-radius:10px;font-size:13px;max-width:92%}#badge{left:50%;top:calc(50% - 51px);transform:translateX(-50%);font-weight:600;white-space:nowrap}#time{left:12px;top:12px;font-size:14px;font-weight:600}#legend{bottom:12px;left:12px;font-size:11px;display:flex;align-items:center;gap:7px}#scale{display:inline-block;width:93px;height:7px;border-radius:5px;background:linear-gradient(90deg,#78cbff,#3299fd,#6c5ce7,#d158a5,#fb9057)}#load{position:absolute;inset:0;background:#102538f5;display:grid;place-content:center;text-align:center;padding:30px;gap:14px}#load button,#play{background:#66dfc4;color:#052436;font-weight:650}#load p{max-width:330px;font-size:13px;color:#c6d8e4}.pad{padding:14px 15px}input[type=range]{width:100%;min-width:0;margin:0;height:29px}#play{min-width:45px;height:40px;padding:0 6px;font-size:15px}#slider{flex:1}#status{font-size:13px;margin-top:10px;color:#c3d6e4}#chart{margin-top:12px}#bars{height:81px;display:flex;align-items:flex-end;gap:2px;margin:12px 0 5px;background:linear-gradient(#234157 1px,transparent 1px) 0 0/100% 33.33%}#bars i{flex:1;min-height:3px;border-radius:4px 4px 0 0;background:#61dcc7}#bars i.dry{background:#597286}#bars i.missing{background:none;border-bottom:2px dotted #607a88}.axis{font-size:11px;color:#9db6c8}#desc{font-size:13px;color:#bdd3e3;margin-top:9px}#size{color:#83e7d1;font-size:13px}#aq{margin-top:11px;font-size:13px}footer{margin:14px 2px;line-height:1.9}#search{margin:10px 0;display:flex;gap:7px}#search input{width:0;flex:1;background:#13293c;border:1px solid #294054;border-radius:10px;padding:10px 12px;font-size:16px}#search button{font-size:14px}#results button{font-size:13px;margin:0 4px 6px 0}#searchmsg{font-size:13px}#share{margin-top:6px}#refresh{padding:6px 9px;font-size:12px}#geo{margin-top:8px}#toggle{font-size:13px}summary{cursor:pointer;color:#b9d2e1}details{margin-top:12px}[hidden]{display:none!important}
+#osm{position:absolute;right:6px;bottom:8px;font-size:10px;color:#e3eaf2;background:#0a172ad9;padding:2px 5px;border-radius:4px}#base{filter:invert(1) hue-rotate(175deg) saturate(.19) brightness(1.27) contrast(.84)}#bars.sparse{justify-content:space-around;gap:9%}#bars.sparse i{max-width:41px}#badge:empty,#time:empty{display:none}#legend{bottom:9px;left:9px;padding:4px 8px}#scale{width:72px}
+</style></head>
+<body><main>
+<header class="row"><div><div class="brand">WK3 · V5</div><h1>降水地图</h1></div><select id="location" aria-label="选择地点"></select></header>
+<nav class="tabs"><button id="future" aria-pressed="true">未来一小时</button><button id="past" aria-pressed="false">雷达回放</button></nav>
+<section class="box"><div class="map" id="map">
+<div id="base"></div><div id="weather"></div><div id="coat"></div><canvas id="grid"></canvas>
+<div id="pin"></div><span id="badge"></span><span id="time"></span>
+<div id="legend"><span id="units">弱</span><i id="scale"></i>强</div>
+<a id="osm" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a><div id="load" hidden><h2>查看这个地点的周边降水</h2><p>加载地图时，会向地图和预报服务请求附近的网格与图块。下方的逐分钟数据保留在本机。</p><button id="allow">加载周边地图</button></div>
+</div>
+<div class="pad"><div class="row"><button id="play" aria-label="播放或暂停">▶</button><div id="slider"><input id="range" type="range" min="0" max="4" value="0" step="1" aria-label="时间轴"><div class="row axis"><span id="left"></span><span id="mid"></span><span id="right"></span></div></div><button id="refresh">刷新</button></div><p id="status" role="status"></p></div></section>
+<section id="chart" class="box pad"><div class="row"><h2 id="source">分钟预报</h2><span id="size"></span></div><div id="bars"></div><div class="row axis" id="axis"></div><p id="desc"></p><div id="aq" hidden></div></section>
+<details id="geo"><summary>搜索更多城市</summary><form id="search"><input id="query" placeholder="输入中文或英文地名" aria-label="地点" required maxlength="64"><button>查找</button></form><div id="results"></div><div id="searchmsg" role="status"></div></details>
+<details id="diagnostic" hidden><summary>苹果地图试验记录</summary><p class="sub" id="inspect"></p></details><footer>
+<p>地图预报来自 <a href="https://open-meteo.com/">Open-Meteo</a>，采样间距约 15 公里，色带按相邻网格插值。部分地区由小时预报插值，数值代表该时段累计降水量。</p>
+<p>Weather data by <a href="https://www.rainviewer.com/">RainViewer</a> · 底图 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p>
+<p id="share">雷达回放只显示历史观测。地图和单点预报的来源及分辨率不同。</p></footer>
+</main>
+<script type="application/json" id="tileState">null</script><script type="application/json" id="local">[]</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const cached=JSON.parse($('local').textContent);
+const tileState=JSON.parse($('tileState').textContent);
+if(tileState){
+ $('diagnostic').hidden=false;
+ $('inspect').textContent=['aq','rain'].map((k,i)=>{
+  const d=tileState[k];
+  const clock=s=>new Date(s*1000).toLocaleTimeString('zh-CN',{hour12:false});
+  return (i?'降水':'空气质量')+' · '+(d?.drawn?'上次合成 '+clock(d.drawn)+'。':'')+(d?.at?clock(d.at)+' '+d.state:'尚未遇到匹配的苹果图块请求');
+ }).join('。 ');
+}
+const presets=[['成都',30.66,104.07],['新加坡',1.29,103.85],['上海',31.23,121.47],['广州',23.13,113.26],['深圳',22.55,114.06],['重庆',29.56,106.55],['海口',20.02,110.35]];
+const points=cached.concat(presets.map(([label,lat,lon])=>({label,lat,lon})));
+function option(p,i){
+ const label=p.label || (p.country+' · '+p.lat.toFixed(2)+', '+p.lon.toFixed(2));
+ $('location').add(new Option(label,i));
+}
+points.forEach(option);
+const found=cached.findIndex(p=>p.id===location.hash.slice(1));
+$('location').selectedIndex=Math.max(found,0);
+let pt, permitted, mode='forecast', gen=0, timer, frames=[], regional, scene, radar, radarLoaded=-1;
+const now=()=>Math.floor(Date.now()/1000);
+const tm=t=>new Date(t*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+const text=(k,v)=>$(k).textContent=v;
+const finite=x=>Number.isFinite(x)&&x>=0;
+function stop(){ clearInterval(timer);timer=null;text('play','▶') }
+function describe(v){return !finite(v)?'缺数据':v===0?'无降水':(v<.01?'<0.01':+v.toFixed(2))+' mm'}
+function spark(){
+ const r=pt.rain, start=Math.floor(now()/60)*60;
+ const v=Array.from({length:60},(_,i)=>r?.values[(start-r.start)/60+i]);
+ const n=v.filter(finite).length, wet=v.filter(x=>x>0).length;
+ const a=pt.aq;
+ $('aq').hidden=!a||a.at<now()-3600;
+ if(!$('aq').hidden) text('aq',(/^HJ6332012/.test(a.scale)?'国标 AQI ':a.scale+' ')+a.index+(finite(a.pm)?'　 PM₂.₅ '+a.pm+' μg/m³':'')+'　'+tm(a.at));
+ let bars=v,labels;
+ if(n){
+   text('source',r.source+' · 分钟预报');text('size',n===60?'降水 '+wet+' 分钟':'覆盖 '+n+'/60 分钟');
+   labels=['现在','15 分','30 分','45 分','60 分'];
+   const first=v.findIndex(x=>x>0);
+   text('desc',(r.source==='彩云'?'峰值 '+(+Math.max(...v.filter(finite)).toFixed(2))+' mm/h。':'')+(wet?(first?'约 '+first+' 分钟后出现降水':'当前分钟有降水'):'已覆盖时段无降水')+'。'+(n<60?'空缺时段请在天气 App 刷新。':'')+'数据写入于 '+tm(r.start)+'。');
+ }else if(regional?.length){
+   bars=regional.map(f=>f.grid[24]);labels=regional.map(f=>tm(f.t));
+   text('source','附近网格 · 15 分钟');text('size','毫米 / 15 分钟');
+   const actual=bars.filter(finite);
+   text('desc',actual.length?'各时段累计量依次为 '+bars.map(x=>finite(x)?+x.toFixed(2):'—').join('、')+' 毫米。':'此处暂无网格数据。');
+ }else{
+   bars=[];labels=[];text('source','逐分钟预报');text('size','');text('desc',pt.id?'尚无当前分钟数据，请刷新天气 App 的城市页。':'加载后可查看附近的网格预报。用小火箭预览模块打开最近查询的地点，还可查看本机分钟曲线。');
+ }
+ $('bars').classList.toggle('sparse',bars.length<10);$('bars').hidden=!bars.length;$('bars').replaceChildren();$('axis').replaceChildren();
+ const max=Math.max(.01,...bars.filter(finite));
+ for(const x of bars){const b=document.createElement('i');b.className=!finite(x)?'missing':x===0?'dry':'';b.style.height=(finite(x)?Math.max(3,100*x/max):3)+'%';$('bars').append(b)}
+ for(const label of labels){const b=document.createElement('span');b.textContent=label;$('axis').append(b)}
+}
+function project(lat,lon,z){
+ const s=256*2**z;return [(lon+180)*s/360,(1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,lat))*Math.PI/180))/Math.PI)*s/2]
+}
+function layout(){
+ const w=$('map').clientWidth,h=$('map').clientHeight,ratio=Math.max(.25,Math.cos(pt.lat*Math.PI/180));
+ const magnify=Math.max(w,h)*360/(256*512*.85);
+ const [cx,cy]=project(pt.lat,pt.lon,9);
+ scene={w,h,cx,cy,mag:magnify*ratio}
+}
+function tiles(id,z,source,ready){
+ const {w,h,mag}=scene, [cx,cy]=project(pt.lat,pt.lon,z), m=mag*2**(9-z);
+ const layer=$(id), token=gen;
+ layer.replaceChildren();
+ let sum=0,ok=0;
+ const limit=2**z;
+ const done=good=>{if(good)ok++;if(--sum===0&&gen===token&&ready)ready(ok)};
+ for(let y=Math.floor((cy-h/2/m)/256);y<=(cy+h/2/m)/256;y++){
+  if(y<0||y>=limit)continue;
+  for(let x=Math.floor((cx-w/2/m)/256);x<=(cx+w/2/m)/256;x++){
+   const img=new Image(); sum++;
+   img.alt='';img.style.cssText='left:'+((x*256-cx)*m+w/2)+'px;top:'+((y*256-cy)*m+h/2)+'px;width:'+(256*m+.5)+'px;height:'+(256*m+.5)+'px';
+   img.onload=()=>done(true);img.onerror=()=>{img.hidden=true;done(false)};
+   img.src=source(z,(x+limit)%limit,y);layer.append(img);
+  }
+ }
+}
+function base(){
+ layout();tiles('base',9,(z,x,y)=>'https://tile.openstreetmap.org/'+z+'/'+x+'/'+y+'.png',n=>{if(!n)text('status','底图加载失败，可继续查看降水数据。')});
+}
+function paint(grid){
+ const {cx,cy,w,h,mag}=scene, canvas=$('grid');
+ const d=Math.min(2,devicePixelRatio||1);canvas.width=w*d;canvas.height=h*d;
+ const g=canvas.getContext('2d');g.scale(d,d);
+ const colors=[[115,211,255],[45,146,254],[100,78,236],[208,77,175],[255,144,73]];
+ const mini=document.createElement('canvas');mini.width=7;mini.height=7;
+ const ctx=mini.getContext('2d'), data=ctx.createImageData(7,7);
+ for(let i=0;i<49;i++){
+  const v=grid[i],j=(42-Math.floor(i/7)*7+i%7)*4;
+  if(!finite(v)){data.data.set([146,157,168,58],j);continue}
+  if(v>0){
+   const color=colors[v<.1?0:v<.5?1:v<1?2:v<2?3:4];
+   data.data.set([...color,Math.min(186,93+108*Math.sqrt(v))],j)
+  }
+ }
+ ctx.putImageData(data,0,0);
+ const [x0,y0]=project(regional.lat+.525,regional.lon-regional.dx*3.5,9);
+ const [x1,y1]=project(regional.lat-.525,regional.lon+regional.dx*3.5,9);
+ g.imageSmoothingEnabled=true;g.drawImage(mini,(x0-cx)*mag+w/2,(y0-cy)*mag+h/2,(x1-x0)*mag,(y1-y0)*mag);
+}
+async function get(u){
+ const ctrl=new AbortController(),to=setTimeout(()=>ctrl.abort(),12000);
+ try {const r=await fetch(u,{signal:ctrl.signal,credentials:'omit'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(to)}
+}
+async function region(){
+ const lat=Math.round(pt.lat*10)/10,lon=Math.round(pt.lon*10)/10,dx=.15/Math.max(.25,Math.cos(lat*Math.PI/180)), lats=[],lons=[];
+ for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++){
+   lats.push((lat+y*.15).toFixed(3));lons.push((((lon+x*dx)+540)%360-180).toFixed(3))
+ }
+ const rows=await get('https://api.open-meteo.com/v1/forecast?latitude='+lats.join(',')+'&longitude='+lons.join(',')+'&minutely_15=precipitation&timeformat=unixtime&forecast_minutely_15=7&timezone=GMT');
+ if(!Array.isArray(rows)||rows.length!==49)throw Error('网格未齐');
+ const data=rows[24].minutely_15.time.map((t,i)=>({t,grid:rows.map(r=>r.minutely_15?.time?.[i]===t?r.minutely_15.precipitation[i]:null)}));
+ const result=data.filter(f=>f.t>now()&&f.t-900<now()+3600);
+ if(!result.length||!result.some(f=>f.grid.some(finite)))throw Error('暂无未来时段');
+ return Object.assign(result,{lat,lon,dx})
+}
+async function historyFrames(){
+ const a=await get('https://api.rainviewer.com/public/weather-maps.json');
+ const past=a.radar.past.filter(f=>/^\/v2\/radar\/[a-z0-9_-]+$/i.test(f.path)&&f.time<=now()+60).slice(-7);
+ if(!past.length) throw Error('无雷达帧');
+ return past.map(f=>({t:f.time,path:f.path}))
+}
+function paintFrame(){
+ const i=+$('range').value,frame=frames[i]; if(!frame)return;
+ if(mode==='forecast'){
+  const v=frame.grid[24];
+  paint(frame.grid);text('time',tm(frame.t-900)+' – '+tm(frame.t));text('badge',describe(v));
+  text('status','所选时段 · 附近网格 '+describe(v)+'　区域峰值 '+describe(Math.max(-1,...frame.grid.filter(finite))));
+ }else{
+  text('badge','雷达观测');text('time',tm(frame.t)+' · '+Math.max(0,Math.round((now()-frame.t)/60))+' 分钟前');
+  text('status','过去的雷达回波，深色遮罩区域缺少雷达覆盖。');
+  if(radarLoaded!==i){
+   radarLoaded=i;
+   tiles('weather',7,(z,x,y)=>'https://tilecache.rainviewer.com'+frame.path+'/512/'+z+'/'+x+'/'+y+'/2/1_1.png',count=>{if(!count&&radarLoaded===i&&mode==='radar')text('status','这帧雷达图暂时无法加载。')})
+  }
+ }
+}
+function controls(off){for(const k of ['play','range','refresh'])$(k).disabled=off}
+async function load(retry=false){
+ const token=++gen;
+ stop();controls(true);frames=[];radarLoaded=-1;
+ $('future').setAttribute('aria-pressed',mode==='forecast');$('past').setAttribute('aria-pressed',mode==='radar');
+ for(const name of ['weather','coat'])$(name).replaceChildren();
+ $('grid').width=0;
+ for(const k of ['badge','time','left','right','mid']) text(k,'');
+ $('legend').hidden=mode==='radar'||!permitted;
+ if(!permitted){text('status','选择加载后可查看约 100 公里范围的降水。');return}
+ if(!scene)base();text('status',mode==='radar'?'正在读取雷达观测…':'正在读取 49 个周边预报点…');
+ try{
+  if(mode==='forecast'){
+   const data=!retry&&regional&&regional[0].t>now()?regional:await region();
+   if(token!==gen)return;
+   frames=regional=data;spark();
+  }else{
+   const data=!retry&&radar?radar:await historyFrames();
+   if(token!==gen)return;
+   frames=radar=data;
+   tiles('coat',7,(z,x,y)=>'https://tilecache.rainviewer.com/v2/coverage/0/512/'+z+'/'+x+'/'+y+'/0/0_0.png');
+  }
+  const last=frames.length-1;
+  $('range').max=last;$('range').value=mode==='forecast'?0:last;
+  text('left',tm(frames[0].t));text('mid',tm(frames[Math.floor(last/2)].t));text('right',tm(frames[last].t));
+  controls(false);paintFrame();
+ }catch(e){
+  if(token!==gen)return;
+  text('status',(mode==='radar'?'雷达':'预报')+'未加载成功，请点刷新或切换图层。'+(e.message.startsWith('HTTP')?' '+e.message:''));$('refresh').disabled=false
+ }
+}
+function pick(){
+ pt=points[$('location').selectedIndex];regional=radar=scene=null;
+ $('base').replaceChildren();permitted=!pt.id;$('load').hidden=permitted;
+ spark();load();
+}
+$('location').onchange=pick;$('allow').onclick=()=>{permitted=true;$('load').hidden=true;load()};
+$('range').oninput=()=>{stop();paintFrame()};
+$('future').onclick=()=>{mode='forecast';load()};$('past').onclick=()=>{mode='radar';load()};
+$('play').onclick=()=>{
+ if(timer)return stop();
+ text('play','Ⅱ');timer=setInterval(()=>{$('range').value=(+$('range').value+1)%frames.length;paintFrame()},1100);
+};
+$('refresh').onclick=()=>{scene=null;spark();load(true)};
+$('search').onsubmit=async e=>{
+ e.preventDefault();$('results').replaceChildren();text('searchmsg','正在查询…');
+ try {
+  const results=await get('https://geocoding-api.open-meteo.com/v1/search?language=zh&count=6&name='+encodeURIComponent($('query').value.trim()));
+  text('searchmsg',results.results?.length?'':'未找到地点，可以试试城市拼音。');
+  for(const row of results.results||[]){
+    if(Math.abs(row.latitude)>82)continue;
+    const button=document.createElement('button');button.textContent=[row.name,row.admin1,row.country].filter(Boolean).join(' · ');
+    button.onclick=()=>{const point={lat:row.latitude,lon:row.longitude,label:row.name};option(point,points.length);points.push(point);$('location').selectedIndex=points.length-1;$('geo').open=false;pick();window.scrollTo(0,0)};
+    $('results').append(button)
+  }
+ }catch{text('searchmsg','搜索暂时不可用，请稍后重试。')}
+};
+let resizeTimer;
+window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(permitted&&scene&&($('map').clientWidth!==scene.w||$('map').clientHeight!==scene.h)){scene=null;load()}},300)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else if(permitted){spark();load()}});
+pick();
+</script></body></html>

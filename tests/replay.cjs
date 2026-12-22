@@ -26,12 +26,13 @@ async function run(opts={}) {
     }
   };
   const requests = [], notices = [];
-  let output;
+  let output,cache=opts.cache || {},target;
   const ctx = {
     Date:Clock,URL,TextDecoder,TextEncoder,Uint8Array,ArrayBuffer,atob,btoa,console:{log(){}},
     $rocket:{},$argument:arg,$request:{method:"GET",url:opts.url || route+"?"+city+"dataSets="+ds},
     $response:{status:opts.status ?? 200,headers:{"Content-Type":type,"ETag":"old","Content-Length":"12"},body},
-    $notification:{post(...message){notices.push(message.join(" "));}},
+    $persistentStore:{read:k=>cache[k],write(v,k){cache[k]=v;return true;}},
+    $notification:{post(...message){notices.push(message.slice(0,3).join(" "));target=message[3]?.openUrl;}},
     $httpClient:{get(o,cb) {
       const url = new URL(o.url), method = url.pathname.split("/").pop();
       requests.push([url.origin,method]);
@@ -64,7 +65,7 @@ async function run(opts={}) {
     } else json=JSON.parse(bytes);
   }
   return {
-    bytes, json, notice:notices.join(" "), calls:requests.map(x=>x[1]).sort(),
+    bytes, json, cache, target, notice:notices.join(" "), calls:requests.map(x=>x[1]).sort(),
     encode(seed){ctx.seed=seed;ctx.blank=blank;return vm.runInContext("ai.encode(new l(blank),seed)",ctx);}
   };
 }
@@ -106,23 +107,39 @@ async function main() {
   assert.deepEqual(sg.calls,["minutely"]);
   assert.equal(index(sg),17);
   assert.equal(sg.json.airQuality.scale,"EU.EAQI");
-  assert.match(sg.notice,/WK3 v4 · SG.*降水 60 分钟/);
+  assert.match(sg.notice,/WK3 v5 · SG.*降水 60 分钟/);
   assert.deepEqual((await run({country:"SG",body:a.bytes})).calls,[]);
   const original=await run({body:a.bytes});
   assert.deepEqual(original.calls,["realtime"]);
   assert.match(original.notice,/原预报/);
   const series=Array(120).fill(0);
-  series[0]=series[61]=.5;
+  series[60]=series[61]=.5;
   assert.match((await run({series})).notice,/未来60分钟降水 0 分钟/);
-  series[8]=series[9]=series[60]=.5;
+  series[7]=series[8]=series[59]=.5;
   const mixed=await run({series,description:"有雪",prob:[.3,.3,.3,.1]});
   assert.match(mixed.notice,/降水 3 分钟，约 7 分钟后开始/);
   assert.equal(mixed.json.forecastNextHour.minutes[1].precipitationChance,30);
-  assert.match((await run({series:series.slice(0,21)})).notice,/仅覆盖 20\/60 分钟/);
+  assert.match((await run({series:series.slice(0,20)})).notice,/仅覆盖 20\/60 分钟/);
   const missingRain=await run({series:Array(120).fill(null)});
   assert.equal(index(missingRain),66);
   assert.match(missingRain.notice,/无效强度/);
   assert.doesNotMatch(missingRain.notice,/降水 0 分钟/);
+  const firstOnly=await run({series:[0.45,...Array(119).fill(0)]});
+  assert.match(firstOnly.notice,/降水 1 分钟/);
+  assert.equal(firstOnly.json.forecastNextHour.minutes[0].startTime,Math.floor(time/60)*60);
+  const point=JSON.parse(firstOnly.cache["WK3.rain.v5"])[0];
+  assert.equal(point.rain.values[0],0.45);
+  assert.equal(point.aq.index,66);
+  assert.equal(point.aq.pm,44);
+  assert.equal(firstOnly.target,"http://wk3.test/#"+point.id);
+  assert.deepEqual((await run({arg:"Chart=0"})).cache,{});
+  const burst=await run({series:Array(120).fill(0)});
+  const repeat=await run({series:Array(120).fill(0),cache:burst.cache});
+  assert.equal(repeat.notice,"");
+  assert.ok(repeat.bytes);
+  const newRain=await run({cache:burst.cache});
+  assert.match(newRain.notice,/未来60分钟降水 60 分钟/);
+  assert.match((await run({cache:burst.cache,arg:"Notify=2"})).notice,/WK3 v5/);
   const quiet=await run({arg:"Notify=0&Rain=0"});
   assert.equal(quiet.notice,"");
   assert.deepEqual(quiet.calls,["realtime"]);
