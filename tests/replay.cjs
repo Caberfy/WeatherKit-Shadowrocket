@@ -26,14 +26,23 @@ async function run(opts={}) {
     }
   };
   const requests = [], notices = [];
-  let output;
+  let output,cache=opts.cache || {},target;
   const ctx = {
     Date:Clock,URL,TextDecoder,TextEncoder,Uint8Array,ArrayBuffer,atob,btoa,console:{log(){}},
     $rocket:{},$argument:arg,$request:{method:"GET",url:opts.url || route+"?"+city+"dataSets="+ds},
     $response:{status:opts.status ?? 200,headers:{"Content-Type":type,"ETag":"old","Content-Length":"12"},body},
-    $notification:{post(...message){notices.push(message.join(" "));}},
+    $persistentStore:{read:k=>cache[k],write(v,k){cache[k]=v;return true;}},
+    $notification:{post(...message){notices.push(message.slice(0,3).join(" "));target=message[3]?.openUrl;}},
     $httpClient:{get(o,cb) {
       const url = new URL(o.url), method = url.pathname.split("/").pop();
+      if(url.origin==="https://api.open-meteo.com" && opts.native) {
+        assert.equal(url.searchParams.get("latitude").split(",").length,49);
+        assert.deepEqual(Object.keys(o.headers),["Accept"]);
+        const time0=Math.floor(time/3600)*3600-7200;
+        const data=Array.from({length:49},()=>({hourly_units:{precipitation:"mm"},
+          hourly:{time:Array.from({length:8},(_,j)=>time0+j*3600),precipitation:[0,0,.5,1,2,1,.1,0]}}));
+        cb(null,{status:opts.native==="down"?503:200},JSON.stringify(data));return;
+      }
       requests.push([url.origin,method]);
       const status = opts.fail === method ? 403 : 200;
       cb(null,{status,headers:{}},JSON.stringify(opts.invalid === method ? {status:"failed"} : api));
@@ -64,7 +73,7 @@ async function run(opts={}) {
     } else json=JSON.parse(bytes);
   }
   return {
-    bytes, json, notice:notices.join(" "), calls:requests.map(x=>x[1]).sort(),
+    bytes, json, cache, target, notice:notices.join(" "), calls:requests.map(x=>x[1]).sort(),
     encode(seed){ctx.seed=seed;ctx.blank=blank;return vm.runInContext("ai.encode(new l(blank),seed)",ctx);}
   };
 }
@@ -106,23 +115,46 @@ async function main() {
   assert.deepEqual(sg.calls,["minutely"]);
   assert.equal(index(sg),17);
   assert.equal(sg.json.airQuality.scale,"EU.EAQI");
-  assert.match(sg.notice,/WK3 v4 · SG.*降水 60 分钟/);
+  assert.match(sg.notice,/WK3 v6 · 原生 · SG.*降水 60 分钟/);
   assert.deepEqual((await run({country:"SG",body:a.bytes})).calls,[]);
   const original=await run({body:a.bytes});
   assert.deepEqual(original.calls,["realtime"]);
   assert.match(original.notice,/原预报/);
   const series=Array(120).fill(0);
-  series[0]=series[61]=.5;
+  series[60]=series[61]=.5;
   assert.match((await run({series})).notice,/未来60分钟降水 0 分钟/);
-  series[8]=series[9]=series[60]=.5;
+  series[7]=series[8]=series[59]=.5;
   const mixed=await run({series,description:"有雪",prob:[.3,.3,.3,.1]});
   assert.match(mixed.notice,/降水 3 分钟，约 7 分钟后开始/);
   assert.equal(mixed.json.forecastNextHour.minutes[1].precipitationChance,30);
-  assert.match((await run({series:series.slice(0,21)})).notice,/仅覆盖 20\/60 分钟/);
+  assert.match((await run({series:series.slice(0,20)})).notice,/仅覆盖 20\/60 分钟/);
   const missingRain=await run({series:Array(120).fill(null)});
   assert.equal(index(missingRain),66);
   assert.match(missingRain.notice,/无效强度/);
   assert.doesNotMatch(missingRain.notice,/降水 0 分钟/);
+  const firstOnly=await run({series:[0.45,...Array(119).fill(0)]});
+  assert.match(firstOnly.notice,/降水 1 分钟/);
+  assert.equal(firstOnly.json.forecastNextHour.minutes[0].startTime,Math.floor(time/60)*60);
+  const point=JSON.parse(firstOnly.cache["WK3.rain.v6"])[0];
+  assert.equal(point.rain.values[0],0.45);
+  assert.equal(point.aq.index,66);
+  assert.equal(point.aq.pm,44);
+  assert.equal(firstOnly.target,undefined);
+  assert.deepEqual((await run({arg:"Chart=0"})).cache,{});
+  const burst=await run({series:Array(120).fill(0)});
+  const repeat=await run({series:Array(120).fill(0),cache:burst.cache});
+  assert.equal(repeat.notice,"");
+  assert.ok(repeat.bytes);
+  const newRain=await run({cache:burst.cache});
+  assert.match(newRain.notice,/未来60分钟降水 60 分钟/);
+  assert.match((await run({cache:burst.cache,arg:"Notify=2"})).notice,/WK3 v6 · 原生/);
+  const native=await run({arg:"Native=1",native:true});
+  assert.match(native.notice,/原生预报网格已就绪/);
+  assert.equal(JSON.parse(native.cache["WK6.model.2.regions"])[0].rates.length,49);
+  const offline=await run({arg:"Native=1",native:"down"});
+  assert.equal(index(offline),66);
+  assert.equal(offline.json.forecastNextHour.minutes.length,85);
+  assert.equal(offline.cache["WK6.model.2.regions"],undefined);
   const quiet=await run({arg:"Notify=0&Rain=0"});
   assert.equal(quiet.notice,"");
   assert.deepEqual(quiet.calls,["realtime"]);
