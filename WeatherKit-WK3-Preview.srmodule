@@ -1,0 +1,23 @@
+#!name=WeatherKit WK3 · 降水地图 (v5 Preview)
+#!desc=试验版。停用旧天气模块，打开天气，再用 Safari 访问 http://wk3.test/ 。本地暂存最近地点、AQI 和分钟序列，额外解密苹果天气地图域名。
+#!category=WeatherKit
+#!homepage=https://github.com/Caberfy/WeatherKit-Shadowrocket/tree/preview-v5
+
+[Rule]
+DOMAIN,weather-analytics-events.apple.com,REJECT-DROP
+DOMAIN-SUFFIX,tthr.apple.com,REJECT-DROP
+DOMAIN,tether.edge.apple,REJECT-DROP
+AND,((OR,((IP-ASN,714,no-resolve),(IP-ASN,6185,no-resolve))),(PROTOCOL,QUIC),(NOT,((DOMAIN,mask-api.icloud.com)))),REJECT-DROP
+
+[Script]
+WK3 availability = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v1\/availability\/,requires-body=1,engine=webview,script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/response.bundle.js,timeout=60,argument=Storage=Argument&LogLevel=WARN
+WK3 airQualityScale = type=http-request,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/,engine=webview,script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/request.bundle.js,timeout=60,argument=Storage=Argument&LogLevel=WARN
+WK3 alerts html = type=http-request,pattern="^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=[^&#]*-[0-9]{9}(?:&|$)",script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/request.bundle.js,engine=webview,timeout=60,argument=Storage=Argument&LogLevel=WARN
+WK3 alerts coordinates = type=http-request,pattern="^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?(?:&|$)",script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/request.bundle.js,engine=webview,timeout=60,argument=Storage=Argument&LogLevel=WARN
+WK3 weather v2 = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v2\/weather\/,requires-body=1,binary-body-mode=1,engine=webview,script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/response.bundle.js,timeout=60,argument=Storage=Argument&LogLevel=WARN&AirQuality.Current.Index.Provider=ColorfulCloudsCN
+WK3 weather v3 = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v3\/weather\/,requires-body=1,binary-body-mode=1,engine=webview,timeout=60,script-path=https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/30302cff907903ca14a35b42b9f01c53f6685b80/WK3Local.js,argument=Notify=1&Index=CN&Rain=1&Pin=1&Chart=1
+WK3 rain page = type=http-request,pattern=^http:\/\/wk3\.test(?::80)?\/?(?:\?.*)?$,engine=webview,timeout=10,script-path=https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/30302cff907903ca14a35b42b9f01c53f6685b80/RainPage.js
+WK3 point markers = type=http-response,pattern=^https:\/\/weather-map2?\.apple\.com\/v[123]\/mapOverlay\/(?:airQuality|precipitation[\w-]*|rain|radar)\/?(?:\?.*)?$,requires-body=1,binary-body-mode=1,engine=webview,timeout=6,script-path=https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/30302cff907903ca14a35b42b9f01c53f6685b80/MapPoints.js
+
+[MITM]
+hostname = %APPEND% weatherkit.apple.com, weather-map.apple.com, weather-map2.apple.com

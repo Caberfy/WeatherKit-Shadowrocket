@@ -1,6 +1,16 @@
 # 更新日志
 
-这里记录 [WeatherKit for Shadowrocket](README.md) 的模块版本。日期按北京时间（UTC+8）记录，版本号与上游 iRingo 独立。使用[首页二维码](README.md#扫码安装)或[长期订阅地址](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/main/WeatherKit-WK3.srmodule)可以跟随主分支更新。各版本下的固定链接用于复现与回退。
+预览分支与[正式版](https://github.com/Caberfy/WeatherKit-Shadowrocket)使用不同的订阅地址。版本号独立于上游 iRingo。日期按北京时间记录。
+
+## v5 Preview · 2026-12-22
+
+[预览版订阅](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/preview-v5/WeatherKit-WK3-Preview.srmodule) · [安装二维码](assets/v5-preview.png) · [试用步骤](README.md)
+
+- 增加本地降水页面 `http://wk3.test/`，支持地点选择、搜索、未来一小时区域预报、历史雷达播放和分钟曲线。可直接从 WK3 v5 通知打开。
+- 将彩云分钟序列的起点校正到服务器时间所在的当前分钟，修复第一分钟错位。补上仅当前分钟降水的回放测试。
+- 新增苹果地图标注试验。匹配可识别的 PNG 瓦片和地点时，尝试绘制国标 AQI 或对应时刻的降水强度。图块时间无法匹配时保留原降水图。地图标注和通知跳转尚未完成 iPhone 验收。
+- 增加 90 秒内同地区重复通知的抑制逻辑。所有成功的本地曲线仍会写入缓存，优先显示出现降水的通知。
+- 新增本地页面和地图瓦片测试，保留 v4 默认国标和原订阅地址。预览版追加两个天气地图解密域名，数据范围见[使用说明](README.md#开关和数据使用)。
 
 ## GitHub v4 · 2026-12-22
 
@@ -22,7 +32,7 @@
 ### 兼容性与验证
 
 - 优先使用请求的 `country`，缺少时读取响应里的地点国家代码，避免将界面语言误当成地点。无法确定地区时保留原响应。
-- 新增[离线回放测试](tests/replay.cjs)，覆盖二进制与 JSON 回读、国标刻度、地点补齐、地区隔离、降水时间窗口和单项失败。
+- 新增[离线回放测试](https://github.com/Caberfy/WeatherKit-Shadowrocket/blob/v4/tests/replay.cjs)，覆盖二进制与 JSON 回读、国标刻度、地点补齐、地区隔离、降水时间窗口和单项失败。
 - 使用公开城市中心坐标验证了大陆彩云 AQI 和新加坡分钟预报的取数与回读。降水卡片、地图圆点的实际显示仍取决于设备和天气 App。
 
 ## GitHub v3 · 2026-12-22
