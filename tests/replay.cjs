@@ -1,0 +1,139 @@
+// Offline replay of Shadowrocket's response API. No network or device data.
+const vm = require("node:vm");
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const code = new vm.Script(fs.readFileSync(__dirname + "/../WK3Local.js","utf8"));
+const now = 1782021627000;
+class Clock extends Date { static now() { return now; } }
+const time = Math.floor(now / 1000);
+const blank = Uint8Array.from([8,0,0,0,4,0,4,0,4,0,0,0]);
+const flat = "application/vnd.apple.flatbuffer;messageType=WK3.Weather";
+const aq = {
+  description:{usa:"Moderate",chn:"良"},aqi:{usa:81,chn:66},co:0.5,so2:5,no2:30,o3:25,pm10:68,pm25:44,
+  obs_time:time,pm25_iaqi_chn:66,pm10_iaqi_chn:59,so2_iaqi_chn:5,no2_iaqi_chn:10,o3_iaqi_chn:30,co_iaqi_chn:11
+};
+const both = "airQuality,forecastNextHour";
+const standard = "Notify=1&Index=CN&Rain=1&Pin=1";
+const route = "https://weatherkit.apple.com/api/v3/weather/zh-Hans-US/30/110";
+async function run(opts={}) {
+  const {ds=both,country="CN",type=flat,body=blank,arg=standard,series=Array(120).fill(.49)} = opts;
+  const city = country ? "country=" + country + "&" : "";
+  const api = {
+    status:"ok",location:[30,110],server_time:time,
+    result:{
+      minutely:{status:"ok",description:opts.description || "有降水",probability:opts.prob || [30,30,30,10],precipitation_2h:series},
+      realtime:{status:"ok",air_quality:aq}
+    }
+  };
+  const requests = [], notices = [];
+  let output;
+  const ctx = {
+    Date:Clock,URL,TextDecoder,TextEncoder,Uint8Array,ArrayBuffer,atob,btoa,console:{log(){}},
+    $rocket:{},$argument:arg,$request:{method:"GET",url:opts.url || route+"?"+city+"dataSets="+ds},
+    $response:{status:opts.status ?? 200,headers:{"Content-Type":type,"ETag":"old","Content-Length":"12"},body},
+    $notification:{post(...message){notices.push(message.join(" "));}},
+    $httpClient:{get(o,cb) {
+      const url = new URL(o.url), method = url.pathname.split("/").pop();
+      requests.push([url.origin,method]);
+      const status = opts.fail === method ? 403 : 200;
+      cb(null,{status,headers:{}},JSON.stringify(opts.invalid === method ? {status:"failed"} : api));
+    }},
+    $done(result) { output=result; }
+  };
+  if (opts.bodyBytes) {ctx.$response.bodyBytes=body;delete ctx.$response.body;}
+  if (opts.missing) delete ctx[opts.missing];
+  vm.createContext(ctx);
+  if (opts.scoped) vm.runInContext("const $httpClient=globalThis.$httpClient;delete globalThis.$httpClient",ctx);
+  await code.runInContext(ctx,{timeout:4000});
+  assert.ok(output);
+  assert.doesNotMatch(notices.join(" "),/https?:|30\/110|30,110|110,30/);
+  for (const [origin,method] of requests) {
+    assert.equal(origin,"https://api.caiyunapp.com");
+    assert.ok(["minutely","realtime"].includes(method));
+  }
+  const bytes=output.body;
+  let json;
+  if (bytes) {
+    assert.equal(output.headers.ETag,undefined);
+    assert.equal(output.headers["Content-Length"],undefined);
+    if (type === flat) {
+      ctx.bytes=bytes;
+      const report=vm.runInContext('ai.decodeWithReport(new l(bytes),["airQuality","forecastNextHour","currentWeather","locationInfo"])',ctx);
+      assert.equal(report.failures.length,0);
+      json=report.json;
+    } else json=JSON.parse(bytes);
+  }
+  return {
+    bytes, json, notice:notices.join(" "), calls:requests.map(x=>x[1]).sort(),
+    encode(seed){ctx.seed=seed;ctx.blank=blank;return vm.runInContext("ai.encode(new l(blank),seed)",ctx);}
+  };
+}
+async function main() {
+  const a=await run();
+  const index=x=>x.json.airQuality.index;
+  assert.equal(index(a),66);
+  assert.equal(a.json.airQuality.scale,"HJ6332012");
+  assert.equal(a.json.airQuality.pollutants.length,6);
+  assert.equal(a.json.forecastNextHour.minutes.length,85);
+  assert.equal(a.json.forecastNextHour.minutes[1].precipitationChance,30);
+  assert.match(a.notice,/国标 AQI 66.*未来60分钟降水 60 分钟/);
+  for (const [arg,value] of [["",66],["Index=EU",27],["Index=US",81]]) assert.equal(index(await run({arg})),value);
+  for (const opts of [{body:blank.buffer},{bodyBytes:true},{scoped:true},{body:Array.from(blank)}]) assert.equal(index(await run(opts)),66);
+  for (const missing of ["TextEncoder","TextDecoder","URL","$httpClient"]) assert.deepEqual((await run({missing})).calls,[]);
+  const currentWeather={temperature:21.5,asOf:time};
+  const seed=a.encode({currentWeather,airQuality:{scale:"HJ6332012.2604",metadata:{temporarilyUnavailable:true}}});
+  const marker=await run({ds:"currentWeather,locationInfo",body:seed});
+  assert.equal(index(marker),66);
+  assert.equal(marker.json.airQuality.scale,"HJ6332012.2604");
+  assert.equal(marker.json.currentWeather.temperature,21.5);
+  assert.match(marker.notice,/实况补点/);
+  assert.deepEqual(marker.calls,["realtime"]);
+  const newPoint=await run({ds:"currentWeather",body:a.encode({currentWeather})});
+  assert.equal(index(newPoint),66);
+  assert.equal(newPoint.json.currentWeather.temperature,21.5);
+  assert.deepEqual((await run({ds:"currentWeather",arg:"Pin=0"})).calls,[]);
+  assert.match((await run({ds:"airQuality"})).notice,/单点 AQ/);
+  const originalEU=a.encode({airQuality:{scale:"EU.EAQI",index:17}});
+  assert.equal((await run({body:originalEU})).json.airQuality.scale,"HJ6332012");
+  const noCountry=await run({country:"",body:a.encode({locationInfo:{countryCode:"CN"}})});
+  assert.equal(index(noCountry),66);
+  for (const opts of [{country:""},{country:"SG",ds:"airQuality"},{country:"US"},{ds:"weatherAlerts"},
+                      {status:304},{url:route.replace("/30/","/150/")+"?country=CN&dataSets="+both},
+                      {url:route.replace("weatherkit.apple.com","example.org")+"?country=CN&dataSets="+both}]) {
+    assert.deepEqual((await run(opts)).calls,[]);
+  }
+  const sg=await run({country:"SG",ds:"currentWeather,forecastHourly",body:originalEU});
+  assert.deepEqual(sg.calls,["minutely"]);
+  assert.equal(index(sg),17);
+  assert.equal(sg.json.airQuality.scale,"EU.EAQI");
+  assert.match(sg.notice,/WK3 v4 · SG.*降水 60 分钟/);
+  assert.deepEqual((await run({country:"SG",body:a.bytes})).calls,[]);
+  const original=await run({body:a.bytes});
+  assert.deepEqual(original.calls,["realtime"]);
+  assert.match(original.notice,/原预报/);
+  const series=Array(120).fill(0);
+  series[0]=series[61]=.5;
+  assert.match((await run({series})).notice,/未来60分钟降水 0 分钟/);
+  series[8]=series[9]=series[60]=.5;
+  const mixed=await run({series,description:"有雪",prob:[.3,.3,.3,.1]});
+  assert.match(mixed.notice,/降水 3 分钟，约 7 分钟后开始/);
+  assert.equal(mixed.json.forecastNextHour.minutes[1].precipitationChance,30);
+  assert.match((await run({series:series.slice(0,21)})).notice,/仅覆盖 20\/60 分钟/);
+  const missingRain=await run({series:Array(120).fill(null)});
+  assert.equal(index(missingRain),66);
+  assert.match(missingRain.notice,/无效强度/);
+  assert.doesNotMatch(missingRain.notice,/降水 0 分钟/);
+  const quiet=await run({arg:"Notify=0&Rain=0"});
+  assert.equal(quiet.notice,"");
+  assert.deepEqual(quiet.calls,["realtime"]);
+  const json=await run({type:"application/json",body:'{"other":true}'});
+  assert.equal(index(json),66);
+  assert.equal(json.json.other,true);
+  for (const issue of ["fail","invalid"]) {
+    assert.equal(index(await run({[issue]:"minutely"})),66);
+    assert.equal((await run({[issue]:"realtime"})).json.forecastNextHour.minutes.length,85);
+  }
+  assert.equal((await run({ds:"airQuality",fail:"realtime"})).bytes,undefined);
+  console.log("PASS: WK3 and JSON, CN indices, scale revisions, point requests, SG, native data, minute windows, scope, switches and independent failures");
+}
+main().catch(e=>{console.error(e.message.slice(0,250),e.stack.split("\n").filter(l=>l.includes("replay.cjs")).slice(-2));process.exitCode=1;});
