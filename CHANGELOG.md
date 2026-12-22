@@ -1,6 +1,19 @@
 # 更新日志
 
-这里记录 [WeatherKit for Shadowrocket](README.md) 的模块版本。日期按北京时间（UTC+8）记录，版本号与上游 iRingo 独立。使用[首页二维码](README.md#扫码安装)或[长期订阅地址](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/main/WeatherKit-WK3.srmodule)可以跟随主分支更新。各版本下的固定链接用于复现与回退。
+本分支独立试验原生播放器。日期按北京时间记录。既有的 v4 和 v5 订阅地址保持不变。
+
+## v6 Native · 2026-12-22
+
+[模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [二维码](assets/v6-native.png) · [安装与验证](README.md)
+
+- 直接处理原生降水地图请求，移除网页入口和网页跳转通知。保留 v5 的分钟时间校正、重复通知抑制以及国标 AQI。
+- 新增地图覆盖范围处理、带 `frameTime` 的雷达图块响应和阶段提示。常规 12 小时预报继续使用苹果原始响应。
+- 增加中国大陆与新加坡的 Open-Meteo 网格预报，基于每小时累计量生成区域模型动画。它不提供真实未来雷达观测。
+- 增加覆盖范围和图块回放测试。已对成都、新加坡公开坐标的样本做独立解码，尚未确认 iPhone 的时间轴开关和渲染结果。
+
+## v5 Preview · 2026-12-22
+
+[独立网页预览版和更新日志](https://github.com/Caberfy/WeatherKit-Shadowrocket/tree/preview-v5)保留了 Safari 地图、雷达回放和本地分钟曲线。
 
 ## GitHub v4 · 2026-12-22
 
@@ -22,7 +35,7 @@
 ### 兼容性与验证
 
 - 优先使用请求的 `country`，缺少时读取响应里的地点国家代码，避免将界面语言误当成地点。无法确定地区时保留原响应。
-- 新增[离线回放测试](tests/replay.cjs)，覆盖二进制与 JSON 回读、国标刻度、地点补齐、地区隔离、降水时间窗口和单项失败。
+- 新增[离线回放测试](https://github.com/Caberfy/WeatherKit-Shadowrocket/blob/v4/tests/replay.cjs)，覆盖二进制与 JSON 回读、国标刻度、地点补齐、地区隔离、降水时间窗口和单项失败。
 - 使用公开城市中心坐标验证了大陆彩云 AQI 和新加坡分钟预报的取数与回读。降水卡片、地图圆点的实际显示仍取决于设备和天气 App。
 
 ## GitHub v3 · 2026-12-22
