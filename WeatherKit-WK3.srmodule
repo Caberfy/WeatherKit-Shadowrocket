@@ -1,7 +1,7 @@
-#!name=WeatherKit WK3 CN · AQ + Next Hour (GitHub v3)
-#!desc=非官方测试，基于 NSRingo WeatherKit v4.0.0-beta5。请停用旧天气模块。v3 仅处理 CN 空气质量与分钟降水，向彩云查询所在位置。启用通知查看回读。
+#!name=WeatherKit WK3 · 国标 AQI + 分钟降水 (GitHub v4)
+#!desc=非官方适配。大陆用彩云国标 AQI，尝试补齐地点数据。在彩云支持地区补查分钟降水，会将所查地点坐标和语言发给彩云。请停用其他同类天气模块。
 #!category=WeatherKit
-#!homepage=https://github.com/NSRingo/WeatherKit
+#!homepage=https://github.com/Caberfy/WeatherKit-Shadowrocket
 
 [Rule]
 DOMAIN,weather-analytics-events.apple.com,REJECT-DROP
@@ -14,8 +14,8 @@ WK3 availability = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com
 WK3 airQualityScale = type=http-request,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/,engine=webview,script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/request.bundle.js,timeout=60,argument=Storage=Argument&LogLevel=WARN
 WK3 alerts html = type=http-request,pattern="^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=[^&#]*-[0-9]{9}(?:&|$)",script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/request.bundle.js,engine=webview,timeout=60,argument=Storage=Argument&LogLevel=WARN
 WK3 alerts coordinates = type=http-request,pattern="^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?(?:&|$)",script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/request.bundle.js,engine=webview,timeout=60,argument=Storage=Argument&LogLevel=WARN
-WK3 weather v2 = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v2\/weather\/,requires-body=1,binary-body-mode=1,engine=webview,script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/response.bundle.js,timeout=60,argument=Storage=Argument&LogLevel=WARN
-WK3 weather v3 = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v3\/weather\/,requires-body=1,binary-body-mode=1,engine=webview,timeout=60,script-path=https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/f0f90132b2bbf3050002821e48240fb061094469/WK3Local.js,argument=Notify=1&Index=EU&Rain=1
+WK3 weather v2 = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v2\/weather\/,requires-body=1,binary-body-mode=1,engine=webview,script-path=https://github.com/NSRingo/WeatherKit/releases/download/v4.0.0-beta5/response.bundle.js,timeout=60,argument=Storage=Argument&LogLevel=WARN&AirQuality.Current.Index.Provider=ColorfulCloudsCN
+WK3 weather v3 = type=http-response,pattern=^https?:\/\/weatherkit\.apple\.com\/api\/v3\/weather\/,requires-body=1,binary-body-mode=1,engine=webview,timeout=60,script-path=https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/df74410556c2e305d868c624f3c0293fff63aa19/WK3Local.js,argument=Notify=1&Index=CN&Rain=1&Pin=1
 
 [MITM]
 hostname = %APPEND% weatherkit.apple.com

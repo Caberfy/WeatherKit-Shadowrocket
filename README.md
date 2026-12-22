@@ -1,22 +1,45 @@
-# WeatherKit for Shadowrocket
+# WeatherKit for Shadowrocket · GitHub v4
 
-基于 [NSRingo/WeatherKit v4.0.0-beta5](https://github.com/NSRingo/WeatherKit/releases/tag/v4.0.0-beta5) 的非官方适配，沿用 Apache-2.0 许可证。只适用于自行配置 HTTPS 解密的设备。
+基于 [NSRingo/WeatherKit v4.0.0-beta5](https://github.com/NSRingo/WeatherKit/releases/tag/v4.0.0-beta5) 的非官方适配，沿用 Apache-2.0 许可证。使用前需要在设备上配置 HTTPS 解密。
 
-## 使用
+## 安装和更新
 
-1. 在 Shadowrocket 的「配置 → 模块 → ＋」中粘贴下方地址。
-2. 停用其他匹配同一天气接口的模块，启用本模块并重新连接。
-3. 打开天气 App 的中国大陆城市详情，查看空气质量来源和分钟降水通知。
+[复制模块地址](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/main/WeatherKit-WK3.srmodule)
 
-[https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/main/WeatherKit-WK3.srmodule](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/main/WeatherKit-WK3.srmodule)
+1. 首次安装或从临时链接迁移时，在 Shadowrocket 的「配置 → 模块 → ＋」中粘贴上面的链接。已订阅本仓库 main 地址时，在「配置 → 模块」执行「更新模块」即可。
+2. 确认模块名结尾为 GitHub v4。只启用一份匹配该天气接口的模块。回到「配置」，点当前配置并选择「使用配置」或「编译配置」刷新脚本。
+3. 重新连接，打开天气 App 中的城市详情。新脚本的通知标题含有 WK3 v4。每次模块发布都会固定对应的脚本提交，方便确认版本和回退。
 
-## 功能和数据
+## 天气 v3 接口
 
-本仓库提供模块和修改后的 v3 响应脚本。另五条规则使用上游 beta5 固定版本的请求和响应脚本。v3 脚本只处理中国大陆请求中指定的空气质量和分钟降水产品。彩云会收到所查询地点的经纬度和语言。脚本在设备上处理响应，不向本仓库上传天气请求或定位信息。不要把自己的令牌写入公开文件。
+- 中国大陆的空气质量默认直接使用彩云提供的中国 AQI 和污染物浓度。国标标识为 `HJ6332012`，原数据带有同名数字版本后缀时沿用该后缀。其他地区保留苹果的空气质量数据。
+- 默认对包含空气质量的请求提供指数，并尝试在大陆仅含实况的请求或同时含实况和逐时预报的请求中补齐缺少的空气质量。缺少 country 时只参考响应中明确的地点国家代码，避免把界面语言当作地点。
+- 对有分钟预报请求或同时包含实况和逐时预报的请求，优先保留有效的原始分钟数据。否则在上游彩云支持的地区尝试补查，包括新加坡。支持地区内的具体地点仍可能没有数据。
+- 「未来60分钟降水」统计从当前整分钟起 60 个时间点内降水强度大于零的分钟数，雨雪都计算在内。序列缺失会提示实际覆盖或取数失败。弱降水是否触发天气卡片由系统决定。脚本会校验写入结果，任一产品失败时尽量保留该产品原值。
 
-- 空气质量默认采用彩云污染物数据和 iRingo 欧盟 EAQI 算法。有效新数据使用新元数据。Index=CN 或 Index=US 可切换口径。
-- 分钟降水默认开启。脚本按数组数值处理百分数与小数概率，尝试保留原有有效分钟序列。Rain=0 可关闭补齐。
-- Notify=1 启用诊断通知。分钟回读数量反映脚本编码后重新读取的记录数，无法表明是否有雨或手机是否显示。Notify=0 可关闭诊断通知。
-- 第三方天气服务的覆盖范围、接口、配额及系统兼容性可能变化。无法解码或生成有效数据时，脚本尝试保留对应原始产品。
+## 如何检查地图
 
-脚本中的改动和许可说明见 [WK3Local.js](WK3Local.js) 与 [LICENSE](LICENSE)。上游贡献者包括 VirgilClyne、WordlessEcho、001、hhh2210 等。
+在天气 App 内切到「空气质量」图层，点选一个大陆城市，比较空气质量卡片、圆点和通知。通知中的「单点 AQ」表示单独请求了空气质量，「实况补点」表示尝试向实况请求补充空气质量。只有同时出现「已写入并回读」和「国标 AQI」加数值，才表示脚本验证了指数。此类请求也可能来自天气列表或小组件。
+
+本模块只处理 weatherkit.apple.com。苹果的[空气质量地图](https://support.apple.com/zh-cn/105038)仍使用原有图层。地图底色、选中地点和卡片的来源及更新时间可能不同。尚未在真机上确认圆点是否使用这些地点响应。若卡片有值、圆点仍空，记录切换图层时的通知类型和请求路径即可。勿公开含经纬度的完整 URL、请求头、令牌或抓包原件。
+
+## 开关和隐私
+
+v3 脚本默认参数为 `Notify=1&Index=CN&Rain=1&Pin=1`。自定义参数可在自己的模块副本中修改。
+
+| 参数 | 作用 |
+| --- | --- |
+| `Index=CN` | 彩云中国 AQI。可用 `EU` 切回 iRingo 的 EU EAQI，或用 `US` 取彩云美国 AQI |
+| `Pin=0` | 关闭未请求空气质量时的地点补齐 |
+| `Rain=0` | 关闭分钟预报处理 |
+| `Notify=0` | 关闭诊断通知 |
+
+v3 脚本会把查询地点的经纬度和语言发送到彩云。这些地点可能包括当前位置、收藏城市及后台刷新的地点。脚本在设备上处理响应，不向本仓库上传定位信息。请勿把个人令牌写入公开文件。其余五条规则使用上游 beta5 的脚本，v2 规则指定彩云中国指数。服务覆盖、可用性、接口配额和系统兼容性可能变化。
+
+## 验证和回退
+
+在仓库根目录用 Node.js 运行 `node tests/replay.cjs`。测试完全离线，使用模拟数据，检查 WK3 二进制和 JSON 回读、地点补齐、跨地区隔离、分钟统计及失败处理。
+
+[回退到 GitHub v3](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/7af9699c9e98a7e80ecb4307fe0d4428fd760179/WeatherKit-WK3.srmodule) 时请先停用 v4。旧版仅对大陆的 v3 请求处理空气质量和分钟预报，默认使用欧盟 EAQI。
+
+改动和许可说明见 [WK3Local.js](WK3Local.js) 和 [LICENSE](LICENSE)。上游贡献者包括 VirgilClyne、WordlessEcho、001、hhh2210 等。
