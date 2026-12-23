@@ -1,5 +1,5 @@
 /*
- * WK3Local.js — Shadowrocket v6.1 preview for Apple Weather v3.
+ * WK3Local.js — Shadowrocket v6.2 preview for Apple Weather v3.
  * Modified from NSRingo/WeatherKit v4.0.0-beta5 response.bundle.js
  * https://github.com/NSRingo/WeatherKit/releases/tag/v4.0.0-beta5
  * Original contributors: VirgilClyne, WordlessEcho, 001, hhh2210 and contributors.
@@ -7,6 +7,7 @@
  * Changes: replace the entry point, restrict outgoing requests to Caiyun, add
  * redacted diagnostics, use fresh AQ metadata, validate each product after
  * encoding and adjust minute probability units, descriptions and end times.
+ * v6.2 keeps both provider indices and the four half-hour probabilities distinct.
  * v6 aligns samples to the provider clock and prepares a native Open-Meteo layer.
  * v4 uses the Caiyun CN index, preserves matching Apple scale versions,
  * handles current-only responses and reports 60-minute precipitation coverage.
@@ -25,6 +26,10 @@ const WK3Local = {
           const payload = typeof raw === "string" ? JSON.parse(raw) : raw;
           if (payload?.status !== "ok") result += "/业务失败";
           else if (api === "实时" && !payload.result?.realtime?.air_quality) result += "/缺AQ";
+          else if (api === "实时") {
+            const a=payload.result.realtime.air_quality;
+            this.indices={cn:a.aqi?.chn,us:a.aqi?.usa,pm:a.pm25};
+          }
           else if (api === "分钟") {
             const series = payload.result?.minutely?.precipitation_2h;
             if (!Array.isArray(series) || !series.length) result += "/缺序列";
@@ -38,13 +43,34 @@ const WK3Local = {
   probabilities(values) {
     if (!Array.isArray(values) || !values.length || !values.every(x => Number.isFinite(x) && x >= 0 && x <= 100)) throw new Error("probability");
     const factor = values.some(x => x > 1) ? 1 : 100;
-    return values.map(x => Math.round(x * factor));
+    const normalized=values.map(x => Math.round(x * factor));
+    if (normalized.length===4) this.halfHours=normalized.slice();
+    return normalized;
+  },
+  rainInfo(saved,now) {
+    // The native product covers 85 minutes. Display the original half-hour
+    // probabilities separately, without extending or changing the Apple timeline.
+    const description=WK3Summary(saved,now), p=this.halfHours;
+    if (!p || !(Math.abs(saved.forecastStart-now)<300)) return "彩云 · "+description;
+    const fmt=i=>p[i]+"%";
+    return "彩云每30分 "+fmt(0)+" "+fmt(1)+" | "+fmt(2)+" "+fmt(3)+" · "+description;
+  },
+  airInfo(saved) {
+    const {cn,us,pm}=this.indices||{};
+    const valid=n=>Number.isInteger(n)&&n>=0&&n<=500;
+    const isUS=saved.scale==="EPA_NowCast", isCN=/^HJ6332012(?:\.\d+)?$/.test(saved.scale);
+    if (!isUS&&!isCN) return saved.scale+" "+saved.index;
+    const parts=[(isUS?"美标":"国标")+" AQI "+saved.index];
+    if (isUS && valid(cn)) parts.push("国标 "+cn);
+    if (isCN && valid(us)) parts.push("美标 "+us);
+    if (Number.isFinite(pm)&&pm>=0) parts.push("PM₂.₅ "+pm+" µg/m³");
+    return parts.join(" · ");
   },
   // The city list often refreshes many entries in one burst. Keep all charts.
   repeated() {
     if (!this.link || this.allNotices) return false;
     try {
-      const key="WK3.notice.v61."+this.region, now=Date.now();
+      const key="WK3.notice.v62."+this.region, now=Date.now();
       const flags=this.map?.line;
       const last=JSON.parse($persistentStore.read(key)||"null");
       if (last && now>=last.at && now-last.at<90000 && last.priority>=this.priority && (!flags || (last.flags===flags && last.area===this.area))) return true;
@@ -53,10 +79,10 @@ const WK3Local = {
     return false;
   },
   report() {
-    const msg = this.notes.concat(Object.entries(this.net).filter(([,v])=>v !== "200").map(([k,v]) => k + " " + v)).join(" · ");
-    try { console.log("[WK3 v6.1] " + this.stage + " " + msg); } catch {}
+    const msg = [this.aqiNote,this.rainNote].filter(Boolean).concat(this.notes).concat(Object.entries(this.net).filter(([,v])=>v !== "200").map(([k,v]) => k + " " + v)).join(" · ");
+    try { console.log("[WK3 v6.2] " + this.stage + " " + msg); } catch {}
     if (this.notify && !this.repeated()) try {
-      const title="WK3 v6.1 · 原生" + (this.region ? " · " + this.region : "") +
+      const title="WK3 v6.2 · 原生" + (this.region ? " · " + this.region : "") +
         (this.map ? (this.stage==="已写入并回读"?" · 已回读":" · 未改写") : "");
       $notification.post(title, this.map?.line || this.stage, msg);
     } catch {}
@@ -78,7 +104,7 @@ const WK6Grid = (() => {
     const key="notice."+kind, at=clock(), last=read(key,0);
     if (last && last<=at && at-last<ttl) return;
     write(key,at);
-    try {$notification.post("WK3 v6.1 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
+    try {$notification.post("WK3 v6.2 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
   }
   // A and B are observations, not prerequisites. Split the timeline into
   // seven small buckets so simultaneous requests for adjacent minutes do
@@ -127,7 +153,7 @@ const WK6Grid = (() => {
       if(!updates.length)return;
       // Coverage metadata can update all six cached regions in one response.
       const countries=[...new Set(updates.map(u=>u.g.id.split(".")[0]))].join("/");
-      const title="WK3 v6.1 · 地图 · "+countries;
+      const title="WK3 v6.2 · 地图 · "+countries;
       const multi=updates.length>1, first=updates[0].s;
       const line=multi?kind+"✓ · "+updates.length+" 个区域分别记录":first.line;
       const detail=multi?updates.slice(0,2).map(u=>u.g.id.split(".")[0]+" "+u.s.line).join("\n"):first.detail;
@@ -251,7 +277,7 @@ function WK3Remember(p, aq, rain, now) {
   if (typeof $persistentStore === "undefined" || (!aq && !rain)) return;
   try {
     const lat = +Number(p.latitude).toFixed(2), lon = +Number(p.longitude).toFixed(2);
-    const name = "WK3.rain.v6", list = JSON.parse($persistentStore.read(name) || "[]");
+    const name = "WK3.rain.v62", list = JSON.parse($persistentStore.read(name) || "[]");
     const data = list.filter(r => r && r.at > now-3600);
     let row = data.find(r => r.lat===lat && r.lon===lon);
     if (!row) row = {id:Math.random().toString(36).slice(2,11), lat,lon,country:p.country};
@@ -361,10 +387,16 @@ async function WK3Run() {
           notes[key] = "无有效污染物"; return;
         }
         const calc = mode==="EU" ? _.Pollutants2AQI(live,defaults) : live;
-        if (!calc || calc.metadata?.temporarilyUnavailable || !Number.isFinite(calc.index) || calc.index < 0 || (mode === "CN" && (!Number.isInteger(calc.index) || calc.index > 500)) || !calc.scale) {
+        if (!calc || calc.metadata?.temporarilyUnavailable || !Number.isFinite(calc.index) || calc.index < 0 || (mode !== "EU" && (!Number.isInteger(calc.index) || calc.index > 500)) || !calc.scale) {
           notes[key] = "无有效指数"; return;
         }
-        const next = {...live,...calc,metadata:{...live.metadata,providerName:mode==="EU" ? "彩云天气 · iRingo (EU EAQI)" : live.metadata.providerName},
+        // Validate the actual provider field and scale. Never substitute a CN
+        // reading under the US scale or select the larger number.
+        if (mode==="US" && (calc.index!==D.indices?.us || calc.scale!=="EPA_NowCast")) {
+          notes[key]="美标 AQI 不匹配"; return;
+        }
+        const provider=mode==="US" ? "彩云天气 · US AQI" : mode==="EU" ? "彩云天气 · iRingo (EU EAQI)" : live.metadata.providerName;
+        const next = {...live,...calc,metadata:{...live.metadata,providerName:provider},
           pollutants:_.ConvertPollutants(undefined,live,true,calc,defaults) ?? live.pollutants,
           previousDayComparison:_.Config.CompareCategoryIndexes.UNKNOWN};
         if (!next.pollutants?.length) { notes[key]="无有效污染物";return; }
@@ -411,8 +443,8 @@ async function WK3Run() {
       else json[k] = saved;
       chart[k] = saved;
       changed = true;
-      if (aq) D.info((/^HJ6332012(?:\.\d+)?$/.test(saved.scale) ? "国标 AQI " : saved.scale + " ") + saved.index);
-      else D.info("彩云 · " + WK3Summary(saved,now));
+      if (aq) D.aqiNote=D.airInfo(saved);
+      else D.rainNote=D.rainInfo(saved,now);
     } catch { D.info(label + "编码或回读失败"); }
   }
   if (prepareGrid) {

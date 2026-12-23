@@ -22,7 +22,7 @@ async function run(opts={}) {
     status:"ok",location:[30,110],server_time:time,
     result:{
       minutely:{status:"ok",description:opts.description || "有降水",probability:opts.prob || [30,30,30,10],precipitation_2h:series},
-      realtime:{status:"ok",air_quality:aq}
+      realtime:{status:"ok",air_quality:opts.air ?? aq}
     }
   };
   const requests = [], notices = [];
@@ -89,8 +89,38 @@ async function main() {
   for (const [arg,value] of [["",66],["Index=EU",27],["Index=US",81]]) assert.equal(index(await run({arg})),value);
   for (const opts of [{body:blank.buffer},{bodyBytes:true},{scoped:true},{body:Array.from(blank)}]) assert.equal(index(await run(opts)),66);
   for (const missing of ["TextEncoder","TextDecoder","URL","$httpClient"]) assert.deepEqual((await run({missing})).calls,[]);
+  const usa={...aq,aqi:{usa:151,chn:96},pm25:58};
+  const us=await run({arg:"Index=US",air:usa,prob:[.99,.95,0,0]});
+  assert.equal(index(us),151);
+  assert.equal(us.json.airQuality.scale,"EPA_NowCast");
+  assert.equal(us.json.airQuality.categoryIndex,4);
+  assert.equal(us.json.airQuality.metadata.providerName,"彩云天气 · US AQI");
+  assert.equal(us.json.airQuality.pollutants.find(p=>p.pollutantType==="PM2_5").amount,58);
+  assert.ok(us.json.airQuality.pollutants.every(p=>p.index==null));
+  assert.match(us.notice,/美标 AQI 151 · 国标 96 · PM₂.₅ 58 µg\/m³/);
+  assert.match(us.notice,/每30分 99% 95% \| 0% 0%/);
+  assert.equal(JSON.parse(us.cache["WK3.rain.v62"])[0].aq.scale,"EPA_NowCast");
+  assert.deepEqual([0,29,30,59,60,84].map(i=>us.json.forecastNextHour.minutes[i].precipitationChance),[99,99,95,95,0,0]);
+  assert.equal(us.json.forecastNextHour.condition[0].forecastToken,"CONSTANT");
+  assert.ok(us.json.forecastNextHour.minutes.every(m=>m.perceivedPrecipitationIntensity>0));
+  const later=await run({series:[...Array(60).fill(0),...Array(60).fill(.7)],prob:[0,0,.86,.78]});
+  assert.match(later.notice,/每30分 0% 0% \| 86% 78%.*未来60分钟降水 0 分钟/);
+  assert.equal(later.json.forecastNextHour.condition[0].forecastToken,"START");
+  const less=await run({arg:"Index=US",air:{...aq,aqi:{usa:42,chn:96}}});
+  assert.equal(index(less),42);
+  assert.equal(less.json.airQuality.categoryIndex,1);
+  for(const value of [undefined,null,-1,501,7.5]){
+    const noUS=await run({arg:"Index=US",air:{...usa,aqi:{usa:value,chn:96}}});
+    assert.equal(noUS.json.airQuality,undefined);
+    assert.equal(noUS.json.forecastNextHour.minutes.length,85);
+    assert.doesNotMatch(noUS.notice,/美标 AQI 96/);
+  }
+  console.log("PASS: US field and scale, both index directions, no silent substitution, four probability periods and continuous rain");
   const currentWeather={temperature:21.5,asOf:time};
   const seed=a.encode({currentWeather,airQuality:{scale:"HJ6332012.2604",metadata:{temporarilyUnavailable:true}}});
+  const uspin=await run({arg:"Index=US",ds:"currentWeather,locationInfo",body:seed});
+  assert.equal(uspin.json.airQuality.scale,"EPA_NowCast");
+  assert.equal(index(uspin),81);
   const marker=await run({ds:"currentWeather,locationInfo",body:seed});
   assert.equal(index(marker),66);
   assert.equal(marker.json.airQuality.scale,"HJ6332012.2604");
@@ -115,7 +145,7 @@ async function main() {
   assert.deepEqual(sg.calls,["minutely"]);
   assert.equal(index(sg),17);
   assert.equal(sg.json.airQuality.scale,"EU.EAQI");
-  assert.match(sg.notice,/WK3 v6\.1 · 原生 · SG.*降水 60 分钟/);
+  assert.match(sg.notice,/WK3 v6\.2 · 原生 · SG.*降水 60 分钟/);
   assert.deepEqual((await run({country:"SG",body:a.bytes})).calls,[]);
   const original=await run({body:a.bytes});
   assert.deepEqual(original.calls,["realtime"]);
@@ -135,7 +165,7 @@ async function main() {
   const firstOnly=await run({series:[0.45,...Array(119).fill(0)]});
   assert.match(firstOnly.notice,/降水 1 分钟/);
   assert.equal(firstOnly.json.forecastNextHour.minutes[0].startTime,Math.floor(time/60)*60);
-  const point=JSON.parse(firstOnly.cache["WK3.rain.v6"])[0];
+  const point=JSON.parse(firstOnly.cache["WK3.rain.v62"])[0];
   assert.equal(point.rain.values[0],0.45);
   assert.equal(point.aq.index,66);
   assert.equal(point.aq.pm,44);
@@ -147,7 +177,7 @@ async function main() {
   assert.ok(repeat.bytes);
   const newRain=await run({cache:burst.cache});
   assert.match(newRain.notice,/未来60分钟降水 60 分钟/);
-  assert.match((await run({cache:burst.cache,arg:"Notify=2"})).notice,/WK3 v6\.1 · 原生/);
+  assert.match((await run({cache:burst.cache,arg:"Notify=2"})).notice,/WK3 v6\.2 · 原生/);
   const native=await run({arg:"Native=1",native:true});
   assert.match(native.notice,/A– B– C– D– · 0 时刻.*网格已就绪/);
   // Simulate dismissing map notices. A new city request must still show the

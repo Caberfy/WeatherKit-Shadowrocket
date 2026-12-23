@@ -12,7 +12,7 @@ const WK6Grid = (() => {
     const key="notice."+kind, at=clock(), last=read(key,0);
     if (last && last<=at && at-last<ttl) return;
     write(key,at);
-    try {$notification.post("WK3 v6.1 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
+    try {$notification.post("WK3 v6.2 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
   }
   // A and B are observations, not prerequisites. Split the timeline into
   // seven small buckets so simultaneous requests for adjacent minutes do
@@ -61,7 +61,7 @@ const WK6Grid = (() => {
       if(!updates.length)return;
       // Coverage metadata can update all six cached regions in one response.
       const countries=[...new Set(updates.map(u=>u.g.id.split(".")[0]))].join("/");
-      const title="WK3 v6.1 · 地图 · "+countries;
+      const title="WK3 v6.2 · 地图 · "+countries;
       const multi=updates.length>1, first=updates[0].s;
       const line=multi?kind+"✓ · "+updates.length+" 个区域分别记录":first.line;
       const detail=multi?updates.slice(0,2).map(u=>u.g.id.split(".")[0]+" "+u.s.line).join("\n"):first.detail;

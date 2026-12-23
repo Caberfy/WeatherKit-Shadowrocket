@@ -1,4 +1,4 @@
-// WeatherKit for Shadowrocket · v6 preview · Apache-2.0
+// WeatherKit for Shadowrocket · v6.2 preview · Apache-2.0
 // Draw local point observations over compatible Apple raster tiles. No network requests.
 (function () {
   const pass = () => finish({});
@@ -26,8 +26,10 @@
   function label(r,ts,now) {
     if(kind==="aq") {
       const a=r.aq;
-      if(!a || !/^HJ6332012(?:\.\d+)?$/.test(a.scale) || now-a.at>1800 || !Number.isFinite(a.index))return;
-      return {text:"AQI "+a.index,color:["#4ccb7d","#f1dc55","#f49847","#f45e58","#bd64d8","#963c63"][[50,100,150,200,300].filter(t=>a.index>t).length]};
+      if(!a || now-a.at>1800 || !Number.isFinite(a.index))return;
+      const label=a.scale==="EPA_NowCast"?"US":/^HJ6332012(?:\.\d+)?$/.test(a.scale)?"CN":null;
+      if(!label)return;
+      return {text:label+" AQI "+a.index,color:["#4ccb7d","#f1dc55","#f49847","#f45e58","#bd64d8","#963c63"][[50,100,150,200,300].filter(t=>a.index>t).length]};
     }
     const f=r.rain;
     if (!f || f.source!=="彩云" || now-f.start>900 || ts<now-120 || ts>now+3600) return;
@@ -47,7 +49,7 @@
     const stamp=["time","timestamp","validTime","date","t"].map(k=>utc(q.get(k))).find(Number.isFinite);
     if(kind==="rain"&&!Number.isFinite(stamp))return skip("已遇到降水图，未识别帧时间");
     const now=Math.floor(Date.now()/1000);
-    const rows=JSON.parse($persistentStore.read("WK3.rain.v6")||"[]");
+    const rows=JSON.parse($persistentStore.read("WK3.rain.v62")||"[]");
     const marks=[];
     for(const r of rows){
       const l=label(r,stamp,now);
