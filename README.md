@@ -1,28 +1,37 @@
-# WeatherKit for Shadowrocket · v6.1 Native
+# WeatherKit for Shadowrocket · v6.2 Native
 
 **原生降水动画试验**　目标是在 iPhone 天气的降水图层上使用现有的「1 小时」播放器。打开天气 App 即可测试，无需另开网页。
 
 [预览模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [更新日志](CHANGELOG.md) · [返回 v4 正式版](https://github.com/Caberfy/WeatherKit-Shadowrocket/releases/tag/v4) · [v5 网页版](https://github.com/Caberfy/WeatherKit-Shadowrocket/tree/preview-v5)
 
 > [!IMPORTANT]
-> 本模块生成的是区域模型降水预报。地图里的色带来自 Open-Meteo 逐小时预报的计算结果，无法代表真实雷达观测，也不适合用作灾害预警。已验证请求回放、图块格式和独立解码。iOS 27.3 是否启用一小时时间轴以及是否接受这些图块，尚待真机验证。
+> 本模块生成的是区域模型降水预报。地图里的色带来自 Open-Meteo 逐小时预报的计算结果，无法代表真实雷达观测，也不适合用作灾害预警。已有在 iOS 27.3 新加坡页面播放动画的真机反馈。地图播放、城市页分钟图和空气质量卡片是三个独立功能，具体呈现受地点和系统版本影响。
 
 ## 安装与试用
 
-**已安装 v6**　订阅地址和二维码沿用旧版。进入小火箭「配置 → 模块 → 更新模块」，确认名称含 v6.1。对当前配置点「使用配置」或「编译配置」，再重新连接。无需添加第二份模块。
+**已安装 v6**　订阅地址和二维码沿用旧版。进入小火箭「配置 → 模块 → 更新模块」，确认名称含 v6.2。对当前配置点「使用配置」或「编译配置」，再重新连接。无需添加第二份模块。
 
 1. 在 Shadowrocket 里先停用 v4、v5 和其他匹配相同天气接口的模块，再扫码或添加下方预览版地址。
-2. 确认启用的是 **v6.1 Native**，保持 HTTPS 解密开启，重新使用或编译当前配置后重连。
+2. 确认启用的是 **v6.2 Native**，保持 HTTPS 解密开启，重新使用或编译当前配置后重连。
 3. 完全退出再打开苹果天气，先进入**新加坡**或**成都**的城市详情。收到「网格已就绪」后再打开全屏天气地图。确保 Shadowrocket 能显示通知。
 4. 选「降水」，放大至城区。轻点地图底部显示时间轴，若显示「12 小时」，点它尝试切换到「1 小时」，然后点播放。只看当前定位的点可能看不到雨区，建议看整个城区和周边。
 
-<p><a href="https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/assets/v6-native.png"><img alt="安装 v6.1 Native 预览版" src="assets/v6-native.png" width="228"></a></p>
+<p><a href="https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/assets/v6-native.png"><img alt="安装 v6.2 Native 预览版" src="assets/v6-native.png" width="228"></a></p>
 
 ```text
 https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule
 ```
 
 若要恢复原生数据，停用本模块并重新连接。需要切回原模块时，仅启用 v4 或 v5 中的一个。系统可能继续使用已缓存的覆盖范围，直到下次刷新。
+
+## 空气质量与降水
+
+**中国大陆的空气质量卡片默认使用彩云美标 AQI**。数据来自[彩云实况](https://docs.caiyunapp.com/weather-api/v2/v2.6/1-realtime.html)同一份响应。模块将 `aqi.usa` 和对应的 `EPA_NowCast` 标尺写入天气，通知同时给出 `aqi.chn` 和 PM₂.₅ 浓度（如有）。美标字段缺失时保留原空气质量数据。通知标题里的 CN 代表地点。其他地区沿用原有空气质量数据。
+
+- 若仍需国标，可使用[国标模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native-CN.srmodule)。两版只启用一份。原生地图上的空气质量底色仍由苹果提供，兼容的彩色 PNG 可以叠加带 US 或 CN 的点位读数。
+- 不同站点、预报模型、时间和统计方法可能给出不同数值。模块不对指数加权，也不按大小选取读数。主污染物信息取决于数据源能提供的字段。
+- **下雨时也能测分钟图**。在城市详情看未来一小时降水强度，柱高反映雨势。想看一小时以后的降水概率，可轻点每小时天气预报，选择「降水概率」。模块保留苹果原有的逐小时预报。新加坡和中国大陆均未列入[苹果官方的未来一小时预报地区](https://support.apple.com/zh-cn/105038)，地图能播放也可能没有分钟图。
+- **通知里的四个百分比**取自[彩云分钟预报](https://docs.caiyunapp.com/weather-api/v2/v2.6/2-minutely.html)。例如 `彩云每30分 90% 70% | 20% 5%`，从预报起点开始，依次对应 0–30、30–60、60–90、90–120 分钟。竖线分开两个小时。只有写入并读回彩云预报且四段概率齐全、预报足够新时才显示。原有苹果分钟数据可用时优先保留。
 
 ## 如何判读通知
 
@@ -48,7 +57,7 @@ https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/Weat
 - 保留苹果原有图层和播放器。模块针对 `weatherkit.apple.com`、`weather-map.apple.com` 和 `weather-map2.apple.com` 启用解密，保留 v4 的四条网络规则。天气和地图脚本不上传苹果鉴权信息。短时缓存地理位置和预报数据位于小火箭本地。
 - [NativeRadar.js](NativeRadar.js) 尝试扩展识别到的 GeoJSON 雷达覆盖范围。对符合条件的 `precipitationRadarMap` 请求，基于实际 `frameTime` 和 Web Mercator 瓦片坐标生成 KTX 1 格式的 ASTC 8×8 图块。遇到陌生格式、过期网格或时间范围以外的请求时保留原请求。常规预报图只用于判断播放路径。
 - 时间插值以逐小时累计降水为约束，使用单调三次 Hermite 曲线的导数估计强度，在空间上对网格做双线性插值。以 [Marshall–Palmer 关系](https://training.weather.gov/nwstc/NEXRAD/RADAR/3-1.htm)近似换算为显示强度。不能从这些数据还原真实雨团的精确边缘、移动速度或雨雪相态。
-- 中国大陆默认保留彩云国标 AQI。空气质量试验只在兼容的彩色 PNG 上标注，数值型图块直接放行。没有引入 Safari 页面。
+- 中国大陆默认使用彩云美标 AQI。空气质量试验只在兼容的彩色 PNG 上标注，数值型图块直接放行。没有引入 Safari 页面。
 
 ## 解码示例
 
@@ -65,7 +74,9 @@ node tests/replay.cjs
 node tests/native.cjs
 ```
 
-测试覆盖遗漏通知后的状态恢复、不同区域独立计数、重复时刻去重、十分钟过期、天气产品回读、区域网格准备失败时的单点预报、覆盖文件局部修改、时序插值守恒、256 与 512 像素图块、过期处理和普通图层透传。
+测试覆盖双标 AQI、连续降雨、第二小时降水概率、遗漏通知后的状态恢复、不同区域独立计数、重复时刻去重、十分钟过期、天气产品回读、区域网格准备失败时的单点预报、覆盖文件局部修改、时序插值守恒、256 与 512 像素图块、过期处理和普通图层透传。
+
+可选测试 `python tests/map_labels.py` 使用 Playwright 与 Chrome，验证兼容 PNG 的国标和美标标记。
 
 参考 [苹果天气地图说明](https://support.apple.com/zh-cn/guide/iphone/iph0960651f5/ios)、[苹果地区支持范围](https://support.apple.com/zh-cn/105038)、[公开的地图请求格式](https://github.com/DainisGorbunovs/hover-calendar/blob/main/Sources/MenuCalendar/WeatherMapEndpoint.swift) 与 [KTX 规范](https://registry.khronos.org/KTX/specs/1.0/ktxspec.v1.html)。预览版属于社区试验，没有苹果官方兼容性保证。
 

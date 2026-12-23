@@ -2,6 +2,15 @@
 
 本分支独立试验原生播放器。日期按北京时间记录。既有的 v4 和 v5 订阅地址保持不变。
 
+## v6.2 Native · 2026-12-23
+
+[美标模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [安装二维码](assets/v6-native.png) · [可选国标模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native-CN.srmodule)
+
+- 原生试验版原订阅切换至彩云美标 AQI。大陆城市通知并列显示同一份实况里的美标、国标与 PM₂.₅ 浓度。新增保留国标的独立订阅，两版请勿同时启用。
+- 兼容的彩色空气质量图块显示带有 US 或 CN 的点位读数。苹果原有底色保持不变。
+- 彩云分钟预报通知增加前后两个小时的四段降水概率。保留原生一小时地图动画与逐小时预报，分钟图仍由系统决定是否显示。
+- 补充两种标尺的回读、连续降雨、第二小时降雨与图块标记测试。
+
 ## v6.1 Native · 2026-12-23
 
 [更新模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [安装二维码](assets/v6-native.png) · [判读通知](README.md#如何判读通知)
