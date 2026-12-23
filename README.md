@@ -5,7 +5,7 @@
 [预览模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [更新日志](CHANGELOG.md) · [返回 v4 正式版](https://github.com/Caberfy/WeatherKit-Shadowrocket/releases/tag/v4) · [v5 网页版](https://github.com/Caberfy/WeatherKit-Shadowrocket/tree/preview-v5)
 
 > [!IMPORTANT]
-> 本模块生成的是区域模型降水预报。地图里的色带来自 Open-Meteo 逐小时预报的计算结果，无法代表真实雷达观测，也不适合用作灾害预警。已有在 iOS 27.3 新加坡页面播放动画的真机反馈。地图播放、城市页分钟图和空气质量卡片是三个独立功能，具体呈现受地点和系统版本影响。
+> 本模块生成的是区域模型降水预报。地图里的色带来自 Open-Meteo 逐小时预报的计算结果，无法代表真实雷达观测，也不适合用作灾害预警。地图播放、城市页分钟图和空气质量卡片是三个独立功能，具体呈现受地点和系统版本影响。
 
 ## 安装与试用
 
@@ -23,6 +23,19 @@ https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/Weat
 ```
 
 若要恢复原生数据，停用本模块并重新连接。需要切回原模块时，仅启用 v4 或 v5 中的一个。系统可能继续使用已缓存的覆盖范围，直到下次刷新。
+
+## 真机测试记录
+
+2026-12-23 更新。以下结果来自 iOS 27.3 上的苹果天气 App。
+
+| 功能 | 中国大陆 | 新加坡 |
+| --- | --- | --- |
+| 分钟降水柱状图 | 两处地点均显示，能看出雨势变化 | 已显示 |
+| 停雨提示 | 已显示预计停雨时间，也能同时提示短暂停雨和再次开始的时间 | 已显示预计停雨时间 |
+| 空气质量卡片 | 已显示 AQI (US) 数值、等级和色带指针 | 保留原有数据源 |
+| 原生一小时降水地图 | 仍待确认全屏播放 | 已有播放成功的反馈 |
+
+以上记录只确认界面显示和播放情况。降水卡片和空气质量卡片的测试不涵盖地图图层，预报时间的准确性也需另行核对。
 
 ## 空气质量与降水
 
