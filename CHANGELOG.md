@@ -2,6 +2,15 @@
 
 本分支独立试验原生播放器。日期按北京时间记录。既有的 v4 和 v5 订阅地址保持不变。
 
+## v6.1 Native · 2026-12-23
+
+[更新模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [安装二维码](assets/v6-native.png) · [判读通知](README.md#如何判读通知)
+
+- 地图进度合并为一行。错过某次提醒后，可在后续地图通知或带有网格数据的城市刷新通知中查看最近 10 分钟的记录。
+- 按预报区域分别统计。常规图 B 不再受其他区域的图块请求影响。C 和 D 只计入实际参与渲染的网格，每个地图时刻仅计一次。
+- 地图进度提示附上生成图块的时间范围。三个时刻、跨度达到一小时分别提示，系统预加载也能触发提示。
+- 新增通知无法送达、跨区域切换、重复图块和过期回放测试。保留原有模型、图块编码和原生时间轴，未确认真机全程播放。
+
 ## v6 Native · 2026-12-22
 
 [模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [二维码](assets/v6-native.png) · [安装与验证](README.md)
