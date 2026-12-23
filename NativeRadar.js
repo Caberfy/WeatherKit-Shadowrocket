@@ -12,8 +12,64 @@ const WK6Grid = (() => {
     const key="notice."+kind, at=clock(), last=read(key,0);
     if (last && last<=at && at-last<ttl) return;
     write(key,at);
-    try {$notification.post("WK3 v6 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
+    try {$notification.post("WK3 v6.1 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
   }
+  // A and B are observations, not prerequisites. Split the timeline into
+  // seven small buckets so simultaneous requests for adjacent minutes do
+  // not normally overwrite each other in separate Shadowrocket webviews.
+  const recent=600, bins=7;
+  function entries(key,now) {
+    const list=read("monitor61."+key,[]);
+    return Array.isArray(list)?list.filter(e=>e && e.at<=now && now-e.at<recent):[];
+  }
+  function record(key,ids,now,value) {
+    const list=entries(key,now);
+    const changed=ids.filter(id=>!list.some(e=>e.id===id&&e.v===value&&e.at===now));
+    if(!changed.length)return false;
+    const next=changed.map(id=>({id,v:value,at:now}));
+    // Keep the last ten minutes, capped even for unusual sub-minute requests.
+    for(const e of list)if(!changed.includes(e.id)||e.v!==value)next.push(e);
+    return write("monitor61."+key,next.slice(0,key[0]==="t"?96:6));
+  }
+  function summary(g,now=clock()) {
+    const has=k=>entries(k,now).some(e=>e.id===g.id);
+    const times=[];
+    for(let i=0;i<bins;i++)for(const e of entries("t"+i,now))if(e.id===g.id)times.push(e.v);
+    const n=times.length, a=has("A"), b=has("B");
+    const flags=["A","B","C","D"].map((x,i)=>x+([a,b,n,n>=3][i]?"✓":"–")).join(" ");
+    const hhmm=t=>new Date((t+28800)*1000).toISOString().slice(11,16);
+    const start=n?Math.min(...times):0,end=n?Math.max(...times):0;
+    const span=n?hhmm(start)+(n>1?"–"+hhmm(end):""):"";
+    return {flags,n,span,wide:n>=3&&end-start>=3600,line:flags+" · "+n+" 时刻",a,b,
+      detail:n?"已生成图块 "+span:b?"常规预报图已请求":"暂未记录图块"};
+  }
+  function track(grids,kind,value=1) {
+    try {
+      const now=clock(), group=[...new Map(grids.map(g=>[g.id,g])).values()];
+      const key=kind==="C"?"t"+(Math.floor(value/60)%bins):kind;
+      if(!record(key,group.map(g=>g.id),now,value))return;
+      const updates=[];
+      for(const g of group){
+        const s=summary(g,now);
+        // One notification per transition. Repeated x/y tiles for one time
+        // cannot advance D. Report a full-hour span separately when seen.
+        const stage=kind==="C"?(s.wide?"hour":s.n>=3?"D":"C"):kind;
+        const last=entries("sent."+stage,now).find(e=>e.id===g.id);
+        if(last && now-last.at<120)continue;
+        updates.push({g,s,stage});
+      }
+      if(!updates.length)return;
+      // Coverage metadata can update all six cached regions in one response.
+      const countries=[...new Set(updates.map(u=>u.g.id.split(".")[0]))].join("/");
+      const title="WK3 v6.1 · 地图 · "+countries;
+      const multi=updates.length>1, first=updates[0].s;
+      const line=multi?kind+"✓ · "+updates.length+" 个区域分别记录":first.line;
+      const detail=multi?updates.slice(0,2).map(u=>u.g.id.split(".")[0]+" "+u.s.line).join("\n"):first.detail;
+      $notification.post(title,line,multi?detail:detail+" · Open-Meteo 模型");
+      for(const item of updates)record("sent."+item.stage,[item.g.id],now,1);
+    } catch {}
+  }
+
   function center(p) {
     if(!["CN","SG"].includes(p.country))return;
     const lat=Number(p.latitude),lon=Number(p.longitude);
@@ -98,7 +154,7 @@ const WK6Grid = (() => {
     }
     return fields;
   }
-  return {clock,center,query,convert,active,prepare,ready,notice,read,write};
+  return {clock,center,query,convert,active,prepare,ready,notice,read,write,summary,track};
 })();
 // The native player owns the playback clock. Never relabel the 12-hour timeline.
 const WK6Native = (() => {
@@ -149,8 +205,8 @@ const WK6Native = (() => {
     const pos=(t-g.start)/3600;
     return {...g,pixels:g.rates.map(r=>rate(r,pos))};
   }
-  function at(planes,lat,lon) {
-    let best=20,value=null;
+  function at(planes,lat,lon,used) {
+    let best=20,value=null,chosen;
     for(const g of planes) {
       const u=(lon-g.lon)/g.dx+3,v=(lat-g.lat)/g.dy+3;
       if(u<0||u>6||v<0||v>6)continue;
@@ -158,8 +214,9 @@ const WK6Native = (() => {
       if(d>=best)continue;
       const x=Math.min(5,Math.floor(u)),y=Math.min(5,Math.floor(v)),i=y*7+x;
       const a=u-x,b=v-y,p=g.pixels;
-      value=(1-b)*((1-a)*p[i]+a*p[i+1])+b*((1-a)*p[i+7]+a*p[i+8]);best=d;
+      value=(1-b)*((1-a)*p[i]+a*p[i+1])+b*((1-a)*p[i+7]+a*p[i+8]);best=d;chosen=g.id;
     }
+    if(used&&chosen)used.add(chosen);
     return value;
   }
   // KTX 1, GL_COMPRESSED_RGBA_ASTC_8x8_KHR. Each 8x8 texel block uses
@@ -170,19 +227,20 @@ const WK6Native = (() => {
     out.set([0xab,0x4b,0x54,0x58,0x20,0x31,0x31,0xbb,0x0d,0x0a,0x1a,0x0a]);
     [0x04030201,0,1,0,0x93b7,0x1908,t.width,t.width,0,0,1,1,0,size].forEach((v,i)=>view.setUint32(12+i*4,v,true));
     const lons=Array.from({length:blocks},(_,i)=>(t.x+(i+.5)/blocks)/t.n*360-180);
+    const used=new Set();
     let k=68,valid=0,rainy=0;
     out.fill(255,68);
     for(let j=0;j<blocks;j++){
       const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+(j+.5)/blocks)/t.n)))/toRad;
       for(const lon of lons){
-        const v=radarCode(at(fields,lat,lon));
+        const v=radarCode(at(fields,lat,lon,used));
         if(v!==255){valid++;if(v)rainy++}
         out[k]=0xfc;out[k+1]=0xfd;
         out.fill(v,k+8,k+14);
         k+=16;
       }
     }
-    return {body:out,valid,rainy};
+    return {body:out,valid,rainy,used};
   }
   function ring(g) {
     const w=g.lon-g.dx*2.8,e=g.lon+g.dx*2.8,s=g.lat-g.dy*2.8,n=g.lat+g.dy*2.8;
@@ -263,8 +321,9 @@ const WK6Native = (() => {
       const doc=JSON.parse(txt);
       if(extend(doc,grids,explicit)){
         const output=JSON.stringify(doc);
-        G.notice("area","A · 已补入一小时预报区域",900);
-        return {headers:headers(res.headers),body:typeof raw==="string"?output:new TextEncoder().encode(output)};
+        const result={headers:headers(res.headers),body:typeof raw==="string"?output:new TextEncoder().encode(output)};
+        G.track(grids,"A");
+        return result;
       }
       if(explicit)G.notice("area-shape","A0 · 覆盖数据没有可用的 GeoJSON",1200);
     }catch{if(explicit)G.notice("area-encoding","A0 · 覆盖数据编码未匹配",1200)}
@@ -284,10 +343,14 @@ const WK6Native = (() => {
     }
     if(!grids.length||!/^precipitation(RadarMap|Forecast|ForecastByFrameTime)$/.test(path))return {};
     const t=parse(u);
-    if(!t)return {};
-    if(!grids.some(g=>overlap(g,t)))return {};
+    if(!t){
+      if(path==="precipitationRadarMap")G.notice("tile61","C0 · 收到地图请求，图块参数或缩放未匹配",600);
+      return {};
+    }
+    const touched=grids.filter(g=>overlap(g,t));
+    if(!touched.length)return {};
     if(path!=="precipitationRadarMap"){
-      if(!G.read("lastFrame",0)||atNow-G.read("lastFrame",0)>600)G.notice("hourly","B · 收到常规预报图，请放大到城区并选 1 小时",1200);
+      G.track(touched,"B");
       return {};
     }
     if(!Number.isFinite(t.time)){
@@ -300,14 +363,7 @@ const WK6Native = (() => {
     const near=covers(grids,t);if(!near.length)return {};
     const out=render(near,t);
     if(!out.valid)return {};
-    const last=G.read("frameCount",null);
-    let frames=(last&&last.at>atNow-180?last.frames:[]);
-    if(!frames.includes(t.time)){
-      frames=[...frames,t.time].slice(-12);
-      G.write("frameCount",{at:atNow,frames});G.write("lastFrame",atNow);
-      if(frames.length===1)G.notice("first","C · 已返回首个 KTX 雷达图块",900);
-      if(frames.length===3)G.notice("third","D · 已返回 3 个不同时刻的预报图块",900);
-    }
+    G.track(near.filter(g=>out.used.has(g.id)),"C",t.time);
     return {response:{status:200,headers:{"Content-Type":"image/ktx","Cache-Control":"no-store"},body:out.body}};
   }
   return {stamp,parse,at,rate,plane,radarCode,render,extend,handle};

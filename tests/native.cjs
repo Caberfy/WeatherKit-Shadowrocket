@@ -72,14 +72,57 @@ async function main(){
    if(i===0)prev=b;
    if(i===6)assert.notDeepEqual(b,prev);
  }
- assert.ok(notice.some(t=>t.includes("D ·")));
+ assert.ok(notice.some(t=>t.includes("SG A✓ B– C✓ D– · 1 时刻")));
+ assert.ok(notice.some(t=>t.includes("SG A✓ B– C✓ D✓ · 3 时刻")));
+ assert.match(notice.at(-1),/SG A✓ B– C✓ D✓ · 7 时刻 已生成图块 12:00–13:00/);
+ assert.equal(notice.length,4); // A, C, D, full hour. B is optional.
+ const ordinary=(p)=>radar(p,stamp).replace('RadarMap','ForecastByFrameTime');
+ assert.equal(Object.keys(await run(ordinary(point))).length,0);
+ assert.match(notice.at(-1),/SG A✓ B✓ C✓ D✓ · 7 时刻/);
+ const cn=await G.prepare({country:"CN",latitude:30,longitude:110});
+ const pt=tile(30,110,9);
+ assert.equal(G.summary(cn).line,"A– B– C– D– · 0 时刻");
+ await run(ordinary(pt));
+ assert.match(notice.at(-1),/CN A– B✓ C– D– · 0 时刻/);
+ await run(radar(pt,stamp));
+ assert.match(notice.at(-1),/CN A– B✓ C✓ D– · 1 时刻/);
+ const once=notice.length;
+ await run(radar(pt,stamp,2));
+ await run(radar(tile(30,110,10),stamp));
+ assert.equal(G.summary(cn).n,1);
+ assert.equal(notice.length,once);
+ await run(radar(pt,stamp+600));
+ assert.equal(G.summary(cn).n,2);
+ assert.equal(G.summary(grid).n,7);
+ assert.equal(notice.length,once);
+ await run(radar(pt,stamp+1200));
+ assert.match(notice.at(-1),/CN A– B✓ C✓ D✓ · 3 时刻/);
+ await run('coverage/radar',{body:JSON.stringify(geo)});
+ assert.equal(G.summary(cn).flags,"A✓ B✓ C✓ D✓");
+ assert.equal(G.summary(grid).n,7);
+ // Do not infer a frame for a grid that never contributed a pixel.
+ const t=api.parse(new URL(host+radar(point,stamp)));
+ const rendered=api.render([grid,{...grid,id:"duplicate"}],t);
+ assert.deepEqual([...rendered.used],["SG"]);
  assert.equal((await run(radar(point,stamp,2))).response.body.length,65604);
  for(const key of [radar(tile(35,139,9),stamp),radar(point,stamp+7200),radar(point,stamp).replace('frameTime','badTime'),
     radar(point,stamp).replace("agr","unexpected"),'precipitationForecast?x=1&y=1&z=9&startTime=0','airQuality','temperature'])
     assert.equal(Object.keys(await run(key)).length,0,key);
  const other=await run("coverage/radar",{body:"unknown"});
  assert.equal(Object.keys(other).length,0);
- epoch+=2400;
+ epoch+=300;
+ await run(radar(point,stamp+600));
+ assert.equal(G.summary(grid).n,7);
+ epoch+=300;
+ assert.equal(G.summary(grid).line,"A– B– C✓ D– · 1 时刻");
+ assert.equal(G.summary(cn).n,0);
+ await run(radar(point,stamp+1200));
+ assert.equal(G.summary(grid).n,2);
+ await run(radar(point,stamp+1800));
+ assert.match(notice.at(-1),/SG A– B– C✓ D✓ · 3 时刻/);
+ assert.doesNotMatch(notice.join(" "),/CN\.120\.440|110,30|30,110/);
+ console.log("PASS: optional and late B, scoped CN and SG, repeated times, rolling 10-minute expiry, 1/3/7 distinct times");
+ epoch+=1800;
  assert.equal(Object.keys(await run(radar(point,epoch))).length,0);
  assert.ok(!notice.join(' ').match(/https?:|103\.85|1\.29/));
  console.log("PASS: scoped coverage edits, grid cache, seven native frameTime requests, KTX 256/512, expiry, 12-hour and other-layer passthrough");

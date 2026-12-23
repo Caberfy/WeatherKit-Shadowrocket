@@ -1,5 +1,5 @@
 /*
- * WK3Local.js — Shadowrocket v6 preview for Apple Weather v3.
+ * WK3Local.js — Shadowrocket v6.1 preview for Apple Weather v3.
  * Modified from NSRingo/WeatherKit v4.0.0-beta5 response.bundle.js
  * https://github.com/NSRingo/WeatherKit/releases/tag/v4.0.0-beta5
  * Original contributors: VirgilClyne, WordlessEcho, 001, hhh2210 and contributors.
@@ -44,19 +44,21 @@ const WK3Local = {
   repeated() {
     if (!this.link || this.allNotices) return false;
     try {
-      const key="WK3.notice.v6."+this.region, now=Date.now();
+      const key="WK3.notice.v61."+this.region, now=Date.now();
+      const flags=this.map?.line;
       const last=JSON.parse($persistentStore.read(key)||"null");
-      if (last && now>=last.at && now-last.at<90000 && last.priority>=this.priority) return true;
-      $persistentStore.write(JSON.stringify({at:now,priority:this.priority}), key);
+      if (last && now>=last.at && now-last.at<90000 && last.priority>=this.priority && (!flags || (last.flags===flags && last.area===this.area))) return true;
+      $persistentStore.write(JSON.stringify({at:now,priority:this.priority,flags,area:this.area}), key);
     } catch {}
     return false;
   },
   report() {
     const msg = this.notes.concat(Object.entries(this.net).filter(([,v])=>v !== "200").map(([k,v]) => k + " " + v)).join(" · ");
-    try { console.log("[WK3 v6] " + this.stage + " " + msg); } catch {}
+    try { console.log("[WK3 v6.1] " + this.stage + " " + msg); } catch {}
     if (this.notify && !this.repeated()) try {
-      const title="WK3 v6 · 原生" + (this.region ? " · " + this.region : "");
-      $notification.post(title, this.stage, msg);
+      const title="WK3 v6.1 · 原生" + (this.region ? " · " + this.region : "") +
+        (this.map ? (this.stage==="已写入并回读"?" · 已回读":" · 未改写") : "");
+      $notification.post(title, this.map?.line || this.stage, msg);
     } catch {}
   }
 };
@@ -76,8 +78,64 @@ const WK6Grid = (() => {
     const key="notice."+kind, at=clock(), last=read(key,0);
     if (last && last<=at && at-last<ttl) return;
     write(key,at);
-    try {$notification.post("WK3 v6 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
+    try {$notification.post("WK3 v6.1 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
   }
+  // A and B are observations, not prerequisites. Split the timeline into
+  // seven small buckets so simultaneous requests for adjacent minutes do
+  // not normally overwrite each other in separate Shadowrocket webviews.
+  const recent=600, bins=7;
+  function entries(key,now) {
+    const list=read("monitor61."+key,[]);
+    return Array.isArray(list)?list.filter(e=>e && e.at<=now && now-e.at<recent):[];
+  }
+  function record(key,ids,now,value) {
+    const list=entries(key,now);
+    const changed=ids.filter(id=>!list.some(e=>e.id===id&&e.v===value&&e.at===now));
+    if(!changed.length)return false;
+    const next=changed.map(id=>({id,v:value,at:now}));
+    // Keep the last ten minutes, capped even for unusual sub-minute requests.
+    for(const e of list)if(!changed.includes(e.id)||e.v!==value)next.push(e);
+    return write("monitor61."+key,next.slice(0,key[0]==="t"?96:6));
+  }
+  function summary(g,now=clock()) {
+    const has=k=>entries(k,now).some(e=>e.id===g.id);
+    const times=[];
+    for(let i=0;i<bins;i++)for(const e of entries("t"+i,now))if(e.id===g.id)times.push(e.v);
+    const n=times.length, a=has("A"), b=has("B");
+    const flags=["A","B","C","D"].map((x,i)=>x+([a,b,n,n>=3][i]?"✓":"–")).join(" ");
+    const hhmm=t=>new Date((t+28800)*1000).toISOString().slice(11,16);
+    const start=n?Math.min(...times):0,end=n?Math.max(...times):0;
+    const span=n?hhmm(start)+(n>1?"–"+hhmm(end):""):"";
+    return {flags,n,span,wide:n>=3&&end-start>=3600,line:flags+" · "+n+" 时刻",a,b,
+      detail:n?"已生成图块 "+span:b?"常规预报图已请求":"暂未记录图块"};
+  }
+  function track(grids,kind,value=1) {
+    try {
+      const now=clock(), group=[...new Map(grids.map(g=>[g.id,g])).values()];
+      const key=kind==="C"?"t"+(Math.floor(value/60)%bins):kind;
+      if(!record(key,group.map(g=>g.id),now,value))return;
+      const updates=[];
+      for(const g of group){
+        const s=summary(g,now);
+        // One notification per transition. Repeated x/y tiles for one time
+        // cannot advance D. Report a full-hour span separately when seen.
+        const stage=kind==="C"?(s.wide?"hour":s.n>=3?"D":"C"):kind;
+        const last=entries("sent."+stage,now).find(e=>e.id===g.id);
+        if(last && now-last.at<120)continue;
+        updates.push({g,s,stage});
+      }
+      if(!updates.length)return;
+      // Coverage metadata can update all six cached regions in one response.
+      const countries=[...new Set(updates.map(u=>u.g.id.split(".")[0]))].join("/");
+      const title="WK3 v6.1 · 地图 · "+countries;
+      const multi=updates.length>1, first=updates[0].s;
+      const line=multi?kind+"✓ · "+updates.length+" 个区域分别记录":first.line;
+      const detail=multi?updates.slice(0,2).map(u=>u.g.id.split(".")[0]+" "+u.s.line).join("\n"):first.detail;
+      $notification.post(title,line,multi?detail:detail+" · Open-Meteo 模型");
+      for(const item of updates)record("sent."+item.stage,[item.g.id],now,1);
+    } catch {}
+  }
+
   function center(p) {
     if(!["CN","SG"].includes(p.country))return;
     const lat=Number(p.latitude),lon=Number(p.longitude);
@@ -162,7 +220,7 @@ const WK6Grid = (() => {
     }
     return fields;
   }
-  return {clock,center,query,convert,active,prepare,ready,notice,read,write};
+  return {clock,center,query,convert,active,prepare,ready,notice,read,write,summary,track};
 })();
 
 // Use the local clock, not the array length. The first sample may predate now.
@@ -357,7 +415,13 @@ async function WK3Run() {
       else D.info("彩云 · " + WK3Summary(saved,now));
     } catch { D.info(label + "编码或回读失败"); }
   }
-  if (prepareGrid && await prepareGrid) D.info("原生预报网格已就绪");
+  if (prepareGrid) {
+    const grid=await prepareGrid;
+    if (grid) {
+      D.info("网格已就绪");
+      try { D.area=grid.id; D.map=WK6Grid.summary(grid); } catch {}
+    }
+  }
   D.stage = changed ? "已写入并回读" : "保留原响应";
   if (String(opt.Chart ?? "1") !== "0") WK3Remember(p,chart.airQuality,chart.forecastNextHour,now);
   if (!changed) return {};

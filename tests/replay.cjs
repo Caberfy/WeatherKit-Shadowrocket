@@ -115,7 +115,7 @@ async function main() {
   assert.deepEqual(sg.calls,["minutely"]);
   assert.equal(index(sg),17);
   assert.equal(sg.json.airQuality.scale,"EU.EAQI");
-  assert.match(sg.notice,/WK3 v6 · 原生 · SG.*降水 60 分钟/);
+  assert.match(sg.notice,/WK3 v6\.1 · 原生 · SG.*降水 60 分钟/);
   assert.deepEqual((await run({country:"SG",body:a.bytes})).calls,[]);
   const original=await run({body:a.bytes});
   assert.deepEqual(original.calls,["realtime"]);
@@ -147,9 +147,36 @@ async function main() {
   assert.ok(repeat.bytes);
   const newRain=await run({cache:burst.cache});
   assert.match(newRain.notice,/未来60分钟降水 60 分钟/);
-  assert.match((await run({cache:burst.cache,arg:"Notify=2"})).notice,/WK3 v6 · 原生/);
+  assert.match((await run({cache:burst.cache,arg:"Notify=2"})).notice,/WK3 v6\.1 · 原生/);
   const native=await run({arg:"Native=1",native:true});
-  assert.match(native.notice,/原生预报网格已就绪/);
+  assert.match(native.notice,/A– B– C– D– · 0 时刻.*网格已就绪/);
+  // Simulate dismissing map notices. A new city request must still show the
+  // summary even during the 90-second city notification cooldown.
+  const cache=native.cache;
+  const radar=new vm.Script(fs.readFileSync(__dirname+"/../NativeRadar.js","utf8"));
+  const mapURL="https://weather-map.apple.com/v1/mapOverlay/";
+  async function map(path,body) {
+    let result;
+    const c=vm.createContext({Date:Clock,URL,TextEncoder,TextDecoder,ArrayBuffer,Uint8Array,DataView,
+      $persistentStore:{read:k=>cache[k],write(v,k){cache[k]=v;return true;}},
+      $request:{url:mapURL+path},$done:v=>{result=v},$notification:{post(){throw Error("no notification")}}
+    });
+    if(body)c.$response={body};
+    await radar.runInContext(c);
+    return result;
+  }
+  await map("coverage/radar",JSON.stringify({type:"FeatureCollection",features:[]}));
+  const x=Math.floor(290/360*512),y=Math.floor((1-Math.asinh(Math.tan(Math.PI/6))/Math.PI)*256);
+  for(const offset of [0,600,1200]){
+    const result=await map("precipitationRadarMap?x="+x+"&y="+y+"&z=9&frameTime="+(time+offset));
+    assert.equal(result.response.body.length,16452);
+  }
+  const recap=await run({arg:"Native=1",native:true,cache});
+  assert.match(recap.notice,/CN · 已回读 A✓ B– C✓ D✓ · 3 时刻/);
+  assert.equal(index(recap),66);
+  assert.equal((await run({arg:"Native=1",native:true,cache})).notice,"");
+  assert.equal((await run({arg:"Native=1&Notify=0",native:true,cache})).notice,"");
+  console.log("PASS: map status recovered on city refresh despite undelivered notifications");
   assert.equal(JSON.parse(native.cache["WK6.model.2.regions"])[0].rates.length,49);
   const offline=await run({arg:"Native=1",native:"down"});
   assert.equal(index(offline),66);
