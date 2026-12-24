@@ -107,11 +107,11 @@ async function main() {
     assert.equal(cold.json.airQuality.index,81);
     assert.equal(cold.json.airQuality.scale,"EPA_NowCast");
     assert.equal(JSON.stringify(cold.json.currentWeather),JSON.stringify(original));
-    assert.match(cold.notice,new RegExp("Watch · v"+version+" 15.5°C · 美标 AQI 81"));
+    assert.match(cold.notice,new RegExp("Watch · v"+version+" CN 请求 AQ · 已回读 15.5°C · 美标 AQI 81"));
     console.log("PASS: v"+version+" US AQI with untouched currentWeather");
     const cache={};
     const main=await run({...config,ua:phone,body:v3,cache,air:{...aq,aqi:{usa:151,chn:96}}});
-    assert.match(main.notice,/iPhone · v3 15.5°C · 美标 AQI 151/);
+    assert.match(main.notice,/iPhone · v3 CN 请求 AQ · 已回读 15.5°C · 美标 AQI 151/);
     const follow=await run({...config,body,version,cache,ds:"currentWeather",air:{...aq,aqi:{usa:11,chn:8}}});
     assert.match(follow.notice,/复用近期美标读数/);
     assert.equal(follow.json.airQuality.index,151);
@@ -179,6 +179,54 @@ async function main() {
   assert.equal(rain.json.airQuality.index,81);
   assert.ok(rain.cache["WK6.model.2.regions"],rain.notice);
   assert.match(rain.notice,/网格已就绪/);
+  const onlyHours=await run({...config,ua:"WeatherKit_Weather_watchOS_Version/27",ds:"forecastHourly",body:v3});
+  assert.match(onlyHours.notice,/Watch · v3 CN 补入 AQ · 已回读/);
+  assert.equal(onlyHours.json.airQuality.index,81);
+  assert.equal(onlyHours.json.currentWeather.temperature,15.5);
+  assert.deepEqual(onlyHours.calls,["realtime"]);
+  for(const version of [2,3]){
+    const mobile={...config,noGrid:false,ua:"WeatherKit_Weather_iPhone_Version/27",ds:"currentWeather,forecastHourly",country:"SG",
+      url:route.replace('/v3/','/v'+version+'/').replace('/30/110','/1.33/103.74')+'?country=SG&dataSets=currentWeather,forecastHourly',
+      native:true,version,body:version===3?v3:v2};
+    const dry=await run({...mobile,series:Array(120).fill(0),prob:[0,0,0,0]});
+    assert.ok(dry.json,dry.notice);
+    assert.match(dry.notice,/无可绘雨势 · 网格✓/);
+    assert.equal(dry.json.airQuality,undefined);
+    assert.ok(dry.cache["WK6.model.2.regions"]);
+    const wet=await run({...mobile,series:[...Array(40).fill(0),...Array(80).fill(.6)]});
+    assert.equal(wet.json.forecastNextHour.minutes.length,85);
+    assert.equal(wet.json.currentWeather.temperature,15.5);
+    assert.match(wet.notice,/有雨势 20 分钟 · 网格✓/);
+    assert.ok(wet.cache["WK6.model.2.regions"]);
+    console.log("PASS v"+version+" Singapore full iPhone, grid in dry and wet conditions");
+  }
+  const loadAvailability=new vm.Script(fs.readFileSync(__dirname+"/Availability.js","utf8"));
+  for(const binary of [false,true]){
+    const cache={},info=[];
+    function runList(values,state=200) {
+      let out;
+      const raw=JSON.stringify(values);
+      loadAvailability.runInNewContext({URL,TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,
+        $request:{url:"https://weatherkit.apple.com/api/v1/availability/30/110",headers:{"user-agent":"WeatherKit_Weather_watchOS_Version"}},
+        $response:{headers:{"Content-Type":"application/json","Content-Length":"9",ETag:"outdated",Vary:"test"},
+          status:state,body:binary?new TextEncoder().encode(raw):raw},
+        $persistentStore:{read:k=>cache[k],write:(v,k)=>cache[k]=v},$notification:{post:(...m)=>info.push(m.join(" "))},
+        $done:r=>out=r});
+      return out;
+    }
+    const out=runList(["currentWeather","extra"]);
+    const list=JSON.parse(binary?new TextDecoder().decode(out.body):out.body);
+    assert.ok(list.includes("airQuality")&&list.includes("extra")&&list.includes("forecastNextHour"));
+    assert.equal(out.headers.ETag,undefined);
+    assert.equal(out.headers["Content-Length"],undefined);
+    assert.equal(out.headers["Cache-Control"],"no-store");
+    assert.equal(out.headers.Vary,"test");
+    assert.match(info[0],/Watch · 功能列表 已补入 AQ/);
+    assert.equal(runList(list).body,undefined);
+    assert.equal(runList(["currentWeather"],304).body,undefined);
+    assert.equal(runList({other:true}).body,undefined);
+  }
+  console.log("PASS: availability arrays, no stale headers, Watch hourly-only AQ, device labels");
   const native=await run({...config,body:v3,ds:"currentWeather",status:304});
   assert.equal(native.bytes,undefined);
   assert.deepEqual(native.calls,[]);

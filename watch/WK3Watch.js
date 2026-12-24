@@ -1,5 +1,5 @@
 /*
- * WK3Watch.js — Shadowrocket v6.3 preview for Apple Weather v2 and v3.
+ * WK3Watch.js — Shadowrocket v6.3.1 preview for Apple Weather v2 and v3.
  * Watch trial: preserve Apple current weather, share short-lived US AQI and cap additional waits.
  * Modified from NSRingo/WeatherKit v4.0.0-beta5 response.bundle.js
  * https://github.com/NSRingo/WeatherKit/releases/tag/v4.0.0-beta5
@@ -256,7 +256,7 @@ const WatchBridge = (() => {
   const key = "WK3.watch.us.1";
   function device(h={}) {
     const hints = Object.entries(h).filter(([k])=>/^(user-agent|x-apple-client-info|x-apple-device-model)$/i.test(k))
-      .map(([,v])=>String(v)).join(" ");
+      .map(([,v])=>String(v)).join(" ").replace(/_/g," ");
     if (/\b(?:watchOS|apple[ _-]?watch(?:\d+,\d+)?|Watch\d+,\d+|Watch OS)\b/i.test(hints)) return "Watch";
     if (/\biPhone(?:\d+,\d+)?\b/i.test(hints)) return "iPhone";
     return "设备未标明";
@@ -330,22 +330,23 @@ const WatchBridge = (() => {
     } catch {}
   }
   function report(d) {
-    const title="WK3 v6.3 · "+d.device+" · "+(d.api||"天气");
+    const title="WK3 6.3.1 · "+d.device+" · "+(d.api||"天气")+(d.region?" "+d.region:"");
     const facts=[d.temp,d.aqiNote||d.rainNote].filter(Boolean).join(" · ");
     const detail=[d.aqiNote && d.rainNote,d.notes.join(" · "),
       Object.entries(d.net).filter(([,v])=>v!=="200").map(([k,v])=>k+" "+v).join(" · "),
       d.map?.line].filter(Boolean).join(" · ");
-    const line=facts || d.stage;
+    const flags=[d.device==="Watch"||!d.bars?d.aqState:"",d.bars,d.gridState].filter(Boolean).join(" · ");
+    const line=flags || facts || d.stage;
     if (!d.notify) return;
     // Throttle repeated statuses, never suppress a new Watch status after an iPhone refresh.
-    const now=Date.now(),signature=[line,d.stage,detail].join("|");
-    const k="WK3.watch.notice."+d.device+"."+d.api+"."+(d.region==="CN"?"CN":"other");
+    const now=Date.now(),signature=[line,d.stage,facts,detail].join("|");
+    const k="WK3.watch.631."+d.device+"."+d.api+"."+(d.region==="CN"?"CN":"other");
     try {
       const recent=JSON.parse($persistentStore.read(k)||"[]").filter(t=>t.at<=now && now-t.at<90000);
       if(!d.allNotices && recent.some(t=>t.signature===signature))return;
       $persistentStore.write(JSON.stringify([{at:now,signature},...recent].slice(0,6)),k);
     } catch {}
-    try { $notification.post(title,line,[facts?d.stage:"",detail].filter(Boolean).join(" · ")); } catch {}
+    try { $notification.post(title,line,[flags?facts:"",facts||flags?d.stage:"",detail].filter(Boolean).join(" · ")); } catch {}
   }
   async function timely(promise,fast) {
     if(!fast || typeof setTimeout!=="function")return promise;
@@ -439,10 +440,16 @@ async function WK3Run() {
   const point = sets.has("currentWeather") && [...sets].every(x => ["currentWeather","locationInfo"].includes(x));
   const full = sets.has("currentWeather") && sets.has("forecastHourly");
   const pin = String(opt.Pin ?? "1") !== "0";
-  const light=D.watchMode&&(D.device==="Watch"||version==="v2"||sets.size>0&&[...sets].every(k=>["currentWeather","airQuality","locationInfo"].includes(k)));
+  // Both versions may be used by a phone. Do not infer the client from the API version.
+  const watch=D.watchMode && D.device==="Watch";
+  const compact=sets.size>0 && [...sets].every(k=>["currentWeather","airQuality","locationInfo"].includes(k));
+  const light=D.watchMode && (watch || compact);
+  const phoneForecast=!light && (full || (D.device==="iPhone" && sets.has("currentWeather") && sets.has("forecastDaily")));
+  const watchHourly=watch && sets.has("forecastHourly");
+  D.askedAQ=sets.has("airQuality");
   const readKeys = D.watchMode?["currentWeather"]:[];
-  if (sets.has("airQuality") || (pin && (point || full || (D.watchMode && sets.has("currentWeather")))) || !sets.size) readKeys.push("airQuality");
-  if (String(opt.Rain ?? "1") !== "0" && (sets.has("forecastNextHour") || (!light && (full || !sets.size)))) readKeys.push("forecastNextHour");
+  if (sets.has("airQuality") || (pin && (point || full || watchHourly || (D.watchMode && sets.has("currentWeather")))) || !sets.size) readKeys.push("airQuality");
+  if (String(opt.Rain ?? "1") !== "0" && (sets.has("forecastNextHour") || (phoneForecast || (!light && !sets.size)))) readKeys.push("forecastNextHour");
   if (!readKeys.length) { D.info("此请求未包含空气质量或分钟预报"); return {}; }
   // The region in the UI language (e.g. zh-Hans-US) can be unrelated to the location.
   const country = url.searchParams.get("country")?.trim().toUpperCase();
@@ -477,6 +484,7 @@ async function WK3Run() {
   p.country = country || json.locationInfo?.countryCode?.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(p.country || "")) { D.info("未获得地点国家代码，保留原数据"); return {}; }
   D.region = p.country;
+  D.aqState=p.country==="CN" ? (D.askedAQ?"请求 AQ":"未请求 AQ") : "当地 AQ";
   if(D.watchMode && flat && sets.has("currentWeather")) {
     const prior=WatchBridge.observation(p,version,json.currentWeather,Math.floor(Date.now()/1000),
       light && !failed.has("currentWeather"),D.device!=="Watch");
@@ -593,6 +601,7 @@ async function WK3Run() {
       changed = true;
       if (aq) {
         D.aqiNote=D.airInfo(saved);
+        D.aqState=(D.askedAQ?"请求 AQ":"补入 AQ")+" · 已回读";
         if (D.cached) D.info("复用近期美标读数");
         else if (D.watchMode && saved.scale==="EPA_NowCast") WatchBridge.put(p,product,now);
       }
@@ -601,15 +610,26 @@ async function WK3Run() {
   }
   if (prepareGrid) {
     const grid=await prepareGrid;
+    if (["CN","SG"].includes(p.country)) D.gridState=grid?"网格✓":"网格缺";
     if (grid) {
       D.info("网格已就绪");
       try { D.area=grid.id; D.map=WK6Grid.summary(grid); } catch {}
     }
   }
+  if (chart.forecastNextHour?.minutes) {
+    const start=Math.floor(now/60)*60;
+    const rows=chart.forecastNextHour.minutes.filter(m=>m.startTime>=start&&m.startTime<start+3600);
+    const perceived=rows.filter(m=>Number.isFinite(m.perceivedPrecipitationIntensity));
+    const n=perceived.filter(m=>m.perceivedPrecipitationIntensity>0).length;
+    if(n) D.bars="有雨势 "+n+" 分钟";
+    else if(new Set(perceived.map(m=>Math.floor(m.startTime/60))).size===60) D.bars="无可绘雨势";
+    else D.bars="分钟数据不全";
+  } else if (keys.includes("forecastNextHour")) D.bars="分钟预报未写入";
   D.stage = changed ? "已写入并回读" : "保留原响应";
   if (String(opt.Chart ?? "1") !== "0") WK3Remember(p,chart.airQuality,chart.forecastNextHour,now);
   if (!changed) return {};
-  for (const key of Object.keys(headers)) if (/^(content-length|content-encoding|transfer-encoding|etag|content-md5|last-modified)$/i.test(key)) delete headers[key];
+  for (const key of Object.keys(headers)) if (/^(content-length|content-encoding|transfer-encoding|etag|last-modified|cache-control|expires|age|content-md5|digest)$/i.test(key)) delete headers[key];
+  headers["Cache-Control"]="no-store";
   return {headers,body:flat?new Uint8Array(bytes):JSON.stringify(json)};
 }
 WK3Run().then(value => { WK3Local.report(); $done(value); }, () => { WK3Local.info("处理异常，原样返回"); WK3Local.report(); $done({}); });
