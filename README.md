@@ -7,9 +7,13 @@
 > [!IMPORTANT]
 > 本模块生成的是区域模型降水预报。地图里的色带来自 Open-Meteo 逐小时预报的计算结果，无法代表真实雷达观测，也不适合用作灾害预警。地图播放、城市页分钟图和空气质量卡片是三个独立功能，具体呈现受地点和系统版本影响。
 
-## Apple Watch 试验
+## Apple Watch 联动版
 
-如果手表能看到城市却没有气温，可单独试用 [v6.3.1 Watch 联动版与二维码](watch/README.md)。请先停用本页的 v6.2 模块。两个订阅相互独立，手表真机显示仍待验证。
+**2026-12-24 · v6.3.1 已有真机验证。** 国行 iPhone 搭配港版 Apple Watch 的测试中，手表最初能看到城市，却提示“当前天气不可用”。在手表上单独安装与 iPhone 相同的 Shadowrocket CA 证书后，测试者确认气温、国内城市美标 AQI 和降水信息均正常显示。
+
+[查看手表安装说明与二维码](watch/README.md) · [查看更新记录](CHANGELOG.md)
+
+手表版已包含手机功能。使用手表版时，请先停用下方的 v6.2 模块，两份订阅只启用一份。
 
 ## 安装与试用
 
@@ -30,7 +34,7 @@ https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/Weat
 
 ## 真机测试记录
 
-2026-12-23 更新。以下结果来自 iOS 27.3 上的苹果天气 App。
+以下是 2026-12-23 在 iPhone（iOS 27.3）上记录的结果。[Apple Watch 的测试记录](watch/README.md#真机验证)单独列出。
 
 | 功能 | 中国大陆 | 新加坡 |
 | --- | --- | --- |
