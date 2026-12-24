@@ -2,6 +2,14 @@
 
 本分支独立试验原生播放器。日期按北京时间记录。既有的 v4 和 v5 订阅地址保持不变。
 
+## v6.3 Watch 独立试验 · 2026-12-24
+
+[安装及诊断方法](watch/README.md) · [二维码](watch/install.png)
+
+- 分离出 Apple Watch 试验模块，保留原有 v6.2 订阅及脚本。收窄 QUIC 规则，移除两个额外的域名拦截。
+- v2 和 v3 共用彩云美标 AQI。轻量请求复用同地点近期读数，实况缺失时可尝试补回有效的同版本苹果数据。已存在的温度、风、湿度等字段保持原值。
+- 增加设备标识与接口版本提示。已通过离线回放和真实彩云数据核对，仍待手表端验证。手表独立联网或 HTTPS 连接失败时，手机端模块无法直接同步数据。
+
 ## v6.2 Native · 2026-12-23
 
 [美标模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native.srmodule) · [安装二维码](assets/v6-native.png) · [可选国标模块](https://raw.githubusercontent.com/Caberfy/WeatherKit-Shadowrocket/native-v6/WeatherKit-Native-CN.srmodule)
