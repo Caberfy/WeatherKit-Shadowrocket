@@ -12,6 +12,14 @@
   <a href="LICENSE">Apache-2.0</a>
 </p>
 
+## Apple Watch 联动版
+
+**v6.3.1 · 2026-12-24 真机反馈**　国行 iPhone 搭配港版 Apple Watch，在手表上单独安装与手机相同的 Shadowrocket CA 证书后，气温、国内城市美标 AQI 和降水信息均正常显示。
+
+[手表版安装说明与二维码](https://github.com/Caberfy/WeatherKit-Shadowrocket/tree/native-v6/watch) · [证书检查步骤](https://github.com/Caberfy/WeatherKit-Shadowrocket/blob/native-v6/watch/README.md#先检查证书) · [联动版更新日志](https://github.com/Caberfy/WeatherKit-Shadowrocket/blob/native-v6/CHANGELOG.md)
+
+手表版使用独立订阅，已包含 iPhone 功能。请只启用一份天气模块。下方二维码仍指向 **v4 国标版**。
+
 ## 扫码安装
 
 用 Shadowrocket 扫描下方二维码，确认添加远程模块。点击二维码可查看原图。
