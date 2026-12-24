@@ -1,6 +1,10 @@
-// WeatherKit Watch preview · based on the iRingo v2 availability list (Apache-2.0).
+// WeatherKit Watch v6.4.0 · based on the iRingo v2 availability list (Apache-2.0).
 // Never change an unknown schema or content type. Keep existing entries and ordering.
 (() => {
+  const arg = typeof $argument === "undefined" ? null : $argument;
+  const diagnostics = typeof arg === "string"
+    ? /(?:^|&)Notify=[12](?:&|$)/.test(arg)
+    : ["1", "2"].includes(String(arg?.Notify));
   function device(h={}) {
     const hints = Object.entries(h).filter(([k])=>/^(user-agent|x-apple-client-info|x-apple-device-model)$/i.test(k))
       .map(([,v])=>String(v)).join(" ").replace(/_/g," ");
@@ -22,12 +26,12 @@
     const expected=["airQuality","currentWeather","forecastDaily","forecastHourly","forecastPeriodic","historicalComparisons",
       "weatherChanges","forecastNextHour","weatherAlerts","weatherAlertNotifications","news"];
     const missing=expected.filter(k=>!input.includes(k));
-    const who=device($request.headers);
-    if(who!=="iPhone")try {
-      const key="WK3.631.availability."+who+(input.includes("airQuality")?".yes":".added");
+    const who=diagnostics && device($request.headers);
+    if(who && who!=="iPhone")try {
+      const key="WK3.640.availability."+who+(input.includes("airQuality")?".yes":".added");
       const now=Date.now(),last=Number($persistentStore.read(key)||0);
       if(!last||last>now||now-last>180000){
-        $notification.post("WK3 6.3.1 · "+who+" · 功能列表",input.includes("airQuality")?"原列表含 AQ":"已补入 AQ 选项","仍需等待天气数据请求");
+        $notification.post("WK3 6.4.0 · "+who+" · 功能列表",input.includes("airQuality")?"原列表含 AQ":"已补入 AQ 选项","仍需等待天气数据请求");
         $persistentStore.write(String(now),key);
       }
     }catch{}

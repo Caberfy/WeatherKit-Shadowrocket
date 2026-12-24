@@ -1,6 +1,10 @@
-// WeatherKit for Shadowrocket · native map preview · Apache-2.0
+// WeatherKit for Shadowrocket · native map v6.4.0 · Apache-2.0
 // Model precipitation by Open-Meteo. This is a regional forecast, not a radar observation.
 const WK6Grid = (() => {
+  const arg = typeof $argument === "undefined" ? null : $argument;
+  const diagnostics = typeof arg === "string"
+    ? /(?:^|&)Notify=[12](?:&|$)/.test(arg)
+    : ["1", "2"].includes(String(arg?.Notify));
   const prefix="WK6.model.2.", clock=()=>Math.floor(Date.now()/1000);
   function read(key, fallback) {
     try {return JSON.parse($persistentStore.read(prefix+key)||"null")??fallback} catch {return fallback}
@@ -9,10 +13,11 @@ const WK6Grid = (() => {
     try {return $persistentStore.write(JSON.stringify(v),prefix+key)!==false} catch {return false}
   }
   function notice(kind,detail,ttl=1200) {
+    if (!diagnostics) return;
     const key="notice."+kind, at=clock(), last=read(key,0);
     if (last && last<=at && at-last<ttl) return;
     write(key,at);
-    try {$notification.post("WK3 v6.2 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
+    try {$notification.post("WK3 v6.4.0 · 原生地图",detail,"Open-Meteo 区域预报 · 非实测雷达")}catch{}
   }
   // A and B are observations, not prerequisites. Split the timeline into
   // seven small buckets so simultaneous requests for adjacent minutes do
@@ -44,6 +49,7 @@ const WK6Grid = (() => {
       detail:n?"已生成图块 "+span:b?"常规预报图已请求":"暂未记录图块"};
   }
   function track(grids,kind,value=1) {
+    if (!diagnostics) return;
     try {
       const now=clock(), group=[...new Map(grids.map(g=>[g.id,g])).values()];
       const key=kind==="C"?"t"+(Math.floor(value/60)%bins):kind;
@@ -61,7 +67,7 @@ const WK6Grid = (() => {
       if(!updates.length)return;
       // Coverage metadata can update all six cached regions in one response.
       const countries=[...new Set(updates.map(u=>u.g.id.split(".")[0]))].join("/");
-      const title="WK3 v6.2 · 地图 · "+countries;
+      const title="WK3 v6.4.0 · 地图 · "+countries;
       const multi=updates.length>1, first=updates[0].s;
       const line=multi?kind+"✓ · "+updates.length+" 个区域分别记录":first.line;
       const detail=multi?updates.slice(0,2).map(u=>u.g.id.split(".")[0]+" "+u.s.line).join("\n"):first.detail;
