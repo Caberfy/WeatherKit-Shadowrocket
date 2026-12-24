@@ -87,7 +87,13 @@ async function run(opts={}) {
   };
 }
 
-const options="Notify=1&Watch=1&Index=US&Rain=1&Pin=1&Native=1";
+const moduleRules=fs.readFileSync(__dirname+"/WeatherKit-Watch.srmodule","utf8").split(/\r?\n/);
+function argsFor(script) {
+  const args=moduleRules.filter(line=>line.includes("/"+script+",")).map(line=>line.split("argument=")[1]);
+  assert.ok(args.length && args.every(a=>a===args[0] && a.startsWith("Notify=0")));
+  return args[0];
+}
+const quiet=argsFor("WK3Watch.js"), options=quiet.replace("Notify=0","Notify=1");
 const watch="Weather/1.0 (Watch8,1; watchOS 27.0)";
 const phone="Weather/1.0 (iPhone15,2; iOS 27.3)";
 const weather={asOf:time,temperature:15.5,temperatureApparent:14.25,cloudCover:64,humidity:71,windSpeed:3.25,windDirection:225,pressure:1013.25};
@@ -108,7 +114,13 @@ async function main() {
     assert.equal(cold.json.airQuality.scale,"EPA_NowCast");
     assert.equal(JSON.stringify(cold.json.currentWeather),JSON.stringify(original));
     assert.match(cold.notice,new RegExp("Watch · v"+version+" CN 请求 AQ · 已回读 15.5°C · 美标 AQI 81"));
-    console.log("PASS: v"+version+" US AQI with untouched currentWeather");
+    const silent=await run({...config,version,body,arg:quiet});
+    assert.equal(silent.notice,"");
+    assert.deepEqual(silent.bytes,cold.bytes);
+    const fail=await run({...config,version,body,arg:quiet,fail:"realtime"});
+    assert.equal(fail.notice,"");
+    assert.equal(fail.bytes,undefined);
+    console.log("PASS: v"+version+" US AQI with untouched currentWeather, silent success and fallback");
     const cache={};
     const main=await run({...config,ua:phone,body:v3,cache,air:{...aq,aqi:{usa:151,chn:96}}});
     assert.match(main.notice,/iPhone · v3 CN 请求 AQ · 已回读 15.5°C · 美标 AQI 151/);
@@ -179,6 +191,16 @@ async function main() {
   assert.equal(rain.json.airQuality.index,81);
   assert.ok(rain.cache["WK6.model.2.regions"],rain.notice);
   assert.match(rain.notice,/网格已就绪/);
+  assert.equal(base.notice,"");
+  for(const arg of [quiet,{Notify:0,Index:"US",Rain:1,Native:1,Watch:1,Pin:1},quiet.replace("Notify=0&","")]) {
+    for(const native of [true,"down"]) {
+      const result=await run({...config,ua:phone,noGrid:false,ds:"airQuality,currentWeather,forecastHourly,forecastNextHour",body:v3,native,arg});
+      assert.equal(result.notice,"");
+      assert.deepEqual(result.bytes,rain.bytes);
+      assert.equal(!!result.cache["WK6.model.2.regions"],native===true);
+    }
+  }
+  console.log("PASS: quiet iPhone AQ + rain, identical output with grid ready or offline");
   const onlyHours=await run({...config,ua:"WeatherKit_Weather_watchOS_Version/27",ds:"forecastHourly",body:v3});
   assert.match(onlyHours.notice,/Watch · v3 CN 补入 AQ · 已回读/);
   assert.equal(onlyHours.json.airQuality.index,81);
@@ -203,10 +225,10 @@ async function main() {
   const loadAvailability=new vm.Script(fs.readFileSync(__dirname+"/Availability.js","utf8"));
   for(const binary of [false,true]){
     const cache={},info=[];
-    function runList(values,state=200) {
+    function runList(values,state=200,arg=argsFor("Availability.js")) {
       let out;
       const raw=JSON.stringify(values);
-      loadAvailability.runInNewContext({URL,TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,
+      loadAvailability.runInNewContext({$argument:arg,URL,TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,
         $request:{url:"https://weatherkit.apple.com/api/v1/availability/30/110",headers:{"user-agent":"WeatherKit_Weather_watchOS_Version"}},
         $response:{headers:{"Content-Type":"application/json","Content-Length":"9",ETag:"outdated",Vary:"test"},
           status:state,body:binary?new TextEncoder().encode(raw):raw},
@@ -221,6 +243,8 @@ async function main() {
     assert.equal(out.headers["Content-Length"],undefined);
     assert.equal(out.headers["Cache-Control"],"no-store");
     assert.equal(out.headers.Vary,"test");
+    assert.equal(info.length,0);
+    assert.deepEqual(runList(["currentWeather","extra"],200,"Notify=1").body,out.body);
     assert.match(info[0],/Watch · 功能列表 已补入 AQ/);
     assert.equal(runList(list).body,undefined);
     assert.equal(runList(["currentWeather"],304).body,undefined);

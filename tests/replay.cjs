@@ -189,7 +189,7 @@ async function main() {
     let result;
     const c=vm.createContext({Date:Clock,URL,TextEncoder,TextDecoder,ArrayBuffer,Uint8Array,DataView,
       $persistentStore:{read:k=>cache[k],write(v,k){cache[k]=v;return true;}},
-      $request:{url:mapURL+path},$done:v=>{result=v},$notification:{post(){throw Error("no notification")}}
+      $argument:"Notify=1",$request:{url:mapURL+path},$done:v=>{result=v},$notification:{post(){throw Error("no notification")}}
     });
     if(body)c.$response={body};
     await radar.runInContext(c);

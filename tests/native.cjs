@@ -5,10 +5,14 @@ const stamp=Date.UTC(2026,11,22,4,0,0)/1000;
 let epoch=stamp;
 class Clock extends Date {static now(){return epoch*1000}}
 const host='https://weather-map2.apple.com/v1/mapOverlay/';
-let store={},notice=[],call=0;
+const mapRules=fs.readFileSync(__dirname+'/../watch/WeatherKit-Watch.srmodule','utf8')
+ .split(/\r?\n/).filter(line=>line.includes('/NativeRadar.js,'));
+assert.equal(mapRules.length,2);
+assert.ok(mapRules.every(line=>line.endsWith('argument=Notify=0')));
+let store={},notice=[],call=0,argument=mapRules[0].split('argument=')[1];
 const request={url:host+'metadata'};
 function context(url,res){
- const ctx={$request:{url},URL,TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,DataView,Date:Clock,
+ const ctx={$argument:argument,$request:{url},URL,TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,DataView,Date:Clock,
    $persistentStore:{read:k=>store[k],write(v,k){store[k]=v;return true}},
    $notification:{post:(...s)=>notice.push(s.join(' '))},
    $httpClient:{get(o,cb){call++;assert.equal(new URL(o.url).origin,"https://api.open-meteo.com");assert.equal(o.headers.Authorization,undefined);
@@ -52,6 +56,25 @@ async function main(){
  assert.throws(()=>G.convert(G.center(region),invalid));
  const geo={type:'FeatureCollection',features:[{type:"Feature",properties:{name:'native'},geometry:{type:'Polygon',coordinates:[[[0,0],[1,0],[1,1],[0,0]]]}}]};
  const meta={precipitationRadar:{frameInterval:600,coverage:geo},precipitationForecast:{frameInterval:3600,coverage:geo},airQuality:geo};
+ const reference=[];
+ const firstPoint=tile(1.29,103.85,9);
+ for(const flag of [argument,undefined,{Notify:0}]) {
+   argument=flag;
+   const area=await run("coverage/radar",{body:JSON.stringify(geo)});
+   assert.equal(JSON.parse(area.body).features.length,2);
+   for(let i=0;i<7;i++){
+     const out=await run(radar(firstPoint,stamp+i*600));
+     assert.equal(out.response.body.length,16452);
+     if(!reference[i])reference[i]=out.response.body;
+     assert.deepEqual(out.response.body,reference[i]);
+   }
+   await run("coverage/radar",{body:"unknown"});
+   await run("precipitationRadarMap?bad=1");
+   assert.equal(notice.length,0);
+   assert.ok(Object.keys(store).every(k=>!k.includes("monitor61")&&!k.includes("notice.")));
+ }
+ console.log("PASS: 7 silent frames plus coverage and fallback, no progress cache");
+ argument="Notify=1";
  const r=await run('zh-Hans-CN/metadata',{body:JSON.stringify(meta),headers:{ETag:'a',Vary:'test'}});
  assert.equal(r.headers.ETag,undefined);assert.equal(r.headers.Vary,"test");
  const m=JSON.parse(r.body);
@@ -69,6 +92,7 @@ async function main(){
    const a=await run(radar(point,stamp+i*600));
    const b=a.response.body;
    assert.equal(b.length,16452);assert.equal(b[0],0xab);assert.equal(b[68],252);
+   assert.deepEqual(b,reference[i]);
    if(i===0)prev=b;
    if(i===6)assert.notDeepEqual(b,prev);
  }
